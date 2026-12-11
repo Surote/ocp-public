@@ -4892,7 +4892,37 @@ EOF
 <p class="page-subtitle">How OpenShift enforces security at the pod level using Security Context Constraints.</p>
 
 <h2>Security Context Constraints (SCC)</h2>
-<p>SCC are an OpenShift-specific security mechanism that controls what a pod can do at the OS level: run as root, access host network, mount volumes, use capabilities, etc. They are evaluated during pod admission.</p>
+<p><strong>An SCC is a cluster-wide rule set that decides what a pod is allowed to do on the node.</strong> For example: can it run as root, use host networking, mount host directories, or add Linux capabilities? OpenShift checks every new pod against SCCs <em>before</em> the pod is created. SCCs also fill in safe defaults, such as the user ID the container runs as.</p>
+
+<div class="callout">
+  <strong>Analogy:</strong> RBAC is your <strong>building badge</strong>. It decides whether you may enter (create the pod). The SCC is the <strong>house rules</strong> for what you may do once inside (run as root? touch the host?). A pod needs a &ldquo;yes&rdquo; from both.
+</div>
+
+<table>
+  <thead><tr><th>Layer</th><th>Question it answers</th><th>What a &ldquo;no&rdquo; looks like</th></tr></thead>
+  <tbody>
+    <tr><td><strong>RBAC</strong></td><td>May this user or controller <em>create</em> pods in this namespace?</td><td><code>pods is forbidden: User "dev" cannot create resource "pods"</code></td></tr>
+    <tr><td><strong>SCC</strong></td><td>Is this pod&rsquo;s spec (UID, capabilities, host access, volumes) allowed?</td><td><code>unable to validate against any security context constraint</code></td></tr>
+    <tr><td><strong>Pod Security Admission</strong> (upstream Kubernetes)</td><td>Does the pod meet the namespace&rsquo;s PSA profile? OpenShift enforces <code>privileged</code> globally and syncs each namespace&rsquo;s <code>warn</code>/<code>audit</code> labels from its SCCs, so the SCC is the real gate.</td><td>Usually only a warning: <code>Warning: would violate PodSecurity "restricted:latest"</code></td></tr>
+  </tbody>
+</table>
+
+<h3>Built-in SCCs</h3>
+<p>Listed from <strong>most restricted</strong> to <strong>most permissive</strong>. Pick the first one that works.</p>
+<table>
+  <thead><tr><th>SCC</th><th>What it allows</th><th>Typical use</th></tr></thead>
+  <tbody>
+    <tr><td><strong>restricted-v2</strong></td><td><strong>Default for all authenticated users</strong> (OCP 4.11+). Random UID from the namespace range, drops ALL capabilities (only <code>NET_BIND_SERVICE</code> may be added), seccomp <code>RuntimeDefault</code>, no privilege escalation, no host access.</td><td>Most apps. Start here.</td></tr>
+    <tr><td><strong>restricted-v3</strong></td><td>Like restricted-v2, but the pod must run in a Linux user namespace (<code>hostUsers: false</code>). Added in OCP 4.20; must be granted.</td><td>Extra isolation for untrusted workloads</td></tr>
+    <tr><td><strong>nonroot-v2</strong></td><td>Like restricted-v2, but any <strong>non-root</strong> UID: the image&rsquo;s <code>USER</code> or your <code>runAsUser</code>.</td><td>Images that need a fixed non-root UID (e.g. 1001)</td></tr>
+    <tr><td><strong>hostnetwork-v2</strong></td><td>Like restricted-v2, plus host network and host ports. The UID still comes from the namespace range.</td><td>Network agents, load-balancer speakers</td></tr>
+    <tr><td><strong>anyuid</strong></td><td>Any UID or GID, <strong>including root (0)</strong>. No host access. Has <code>priority: 10</code>.</td><td>Legacy images that must run as root</td></tr>
+    <tr><td><strong>hostmount-anyuid</strong></td><td>anyuid plus <code>hostPath</code> and NFS volumes.</td><td>Agents that read node files. Grant with caution.</td></tr>
+    <tr><td><strong>hostaccess</strong></td><td>Host network, PID, and IPC namespaces plus <code>hostPath</code>. UID still from the range.</td><td>Trusted node monitoring only</td></tr>
+    <tr><td><strong>privileged</strong></td><td>Everything: privileged containers, any UID, all capabilities, all host access, all volumes.</td><td>Cluster components (nodes, CSI drivers). <strong>Never for apps.</strong></td></tr>
+  </tbody>
+</table>
+<p><code>restricted</code>, <code>nonroot</code>, and <code>hostnetwork</code> (without <code>-v2</code>) are older versions. They do not drop ALL capabilities or require seccomp. Clusters upgraded from 4.10 or earlier still let authenticated users use <code>restricted</code>. Operators can add their own SCCs. Run <code>oc get scc</code> to see the full list.</p>
 
 <h2>SCC Admission Flow</h2>
 <div class="diagram-box">
@@ -4915,8 +4945,8 @@ EOF
     <g class="d-node" data-tip="scc-match">
       <rect x="316" y="16" width="140" height="56" rx="8" fill="rgba(245,166,35,.06)" stroke="var(--amber)" stroke-opacity=".4"/>
       <text x="386" y="38" text-anchor="middle" fill="var(--amber)" font-weight="600" font-size="10">Match SCC</text>
-      <text x="386" y="54" text-anchor="middle" fill="var(--text-dim)" font-size="8">Most restrictive</text>
-      <text x="386" y="66" text-anchor="middle" fill="var(--text-dim)" font-size="8">that satisfies spec</text>
+      <text x="386" y="54" text-anchor="middle" fill="var(--text-dim)" font-size="8">Highest priority, then</text>
+      <text x="386" y="66" text-anchor="middle" fill="var(--text-dim)" font-size="8">most restrictive that fits</text>
     </g>
     <line x1="456" y1="34" x2="490" y2="30" stroke="var(--green)" stroke-width="1.5" marker-end="url(#aSCC)"/>
     <line x1="456" y1="54" x2="490" y2="64" stroke="var(--rose)" stroke-width="1.5" marker-end="url(#aSCC)"/>
@@ -4932,7 +4962,7 @@ EOF
     <!-- SCC Priority -->
     <g class="d-node" data-tip="scc-list">
       <rect x="630" y="10" width="180" height="86" rx="8" fill="var(--bg-elevated)" stroke="var(--border)"/>
-      <text x="720" y="28" text-anchor="middle" fill="var(--text-bright)" font-weight="700" font-size="9">SCC Priority</text>
+      <text x="720" y="28" text-anchor="middle" fill="var(--text-bright)" font-weight="700" font-size="9">Common SCCs: strict &rarr; loose</text>
       <text x="645" y="44" fill="var(--green)" font-size="8.5" font-weight="600">restricted-v2</text><text x="750" y="44" fill="var(--text-dim)" font-size="7.5">most restrictive</text>
       <text x="645" y="58" fill="var(--amber)" font-size="8.5" font-weight="600">nonroot-v2</text><text x="750" y="58" fill="var(--text-dim)" font-size="7.5">any non-root UID</text>
       <text x="645" y="72" fill="var(--blue)" font-size="8.5" font-weight="600">anyuid</text><text x="750" y="72" fill="var(--text-dim)" font-size="7.5">run as any UID</text>
@@ -4954,25 +4984,193 @@ EOF
   </svg>
 </div>
 
-<h2>SCC Controls</h2>
-<p>Security Context Constraints control the following OS-level capabilities for pods:</p>
+<h3>How OpenShift Picks an SCC</h3>
+<ol>
+  <li><strong>Collect</strong> the SCCs the pod&rsquo;s <strong>ServiceAccount</strong> may <code>use</code>. If you create a bare pod yourself, your own SCCs count too. For Deployments, Jobs, and other controllers, <strong>only the ServiceAccount counts</strong>.</li>
+  <li><strong>Sort</strong> them: highest <code>priority</code> field first (<code>anyuid</code> = 10; most others are unset, which counts as 0). Then most restrictive first, then by name.</li>
+  <li><strong>Try each in order.</strong> Fill in defaults (UID, SELinux label, fsGroup), then validate. <strong>The first SCC that validates wins.</strong></li>
+  <li><strong>Record</strong> the winner in the pod annotation <code>openshift.io/scc</code>. If none validate, the pod is rejected.</li>
+</ol>
+<div class="callout warn">
+  <strong>Priority gotcha:</strong> <code>anyuid</code> has <code>priority: 10</code>. If a ServiceAccount can use it, <code>anyuid</code> beats <code>restricted-v2</code> <em>even when the pod doesn&rsquo;t need it</em>. The container then runs as the image&rsquo;s <code>USER</code>, which may be root. Grant <code>anyuid</code> only to dedicated ServiceAccounts. To pin an SCC, set the <code>openshift.io/required-scc</code> annotation on the pod template.
+</div>
+
+<h3>Why Does My Container Run as UID 1000680000?</h3>
+<p>With <code>restricted-v2</code> the image&rsquo;s <code>USER</code> is ignored. Each namespace gets its own UID range, stored in annotations. The container runs as the <strong>first UID in that range</strong>, with group <strong>0 (root group)</strong>. Each namespace gets a different range and SELinux label, which keeps projects isolated from each other on the same node.</p>
+<pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><span class="kw">oc</span> get ns my-ns -o yaml | grep sa.scc
+<span class="cmt">#   openshift.io/sa.scc.mcs: s0:c26,c15</span>
+<span class="cmt">#   openshift.io/sa.scc.supplemental-groups: 1000680000/10000</span>
+<span class="cmt">#   openshift.io/sa.scc.uid-range: 1000680000/10000     &larr; start/size</span>
+
+<span class="kw">oc</span> exec deploy/web -n my-ns -- id
+<span class="cmt"># uid=1000680000(1000680000) gid=0(root) groups=0(root),1000680000</span></pre>
+<p>Images built for Docker Hub often assume root or a fixed UID. They pass admission but <strong>crash at runtime</strong>:</p>
+<ul>
+  <li><strong>Writing to dirs owned by root or UID 1001</strong> &rarr; <code>Permission denied</code>. Fix: make the dirs owned by group 0 and group-writable.</li>
+  <li><strong>Listening on port 80 or 443</strong> fails without root. Fix: listen on 8080 or 8443 and let the Service map port 80.</li>
+  <li><strong>Scripts that look up the user name or <code>$HOME</code></strong> fail because the random UID is not in <code>/etc/passwd</code>. Fix: set <code>HOME</code> explicitly.</li>
+</ul>
+
+<h2>SCC Examples</h2>
+
+<h3>Example 1 &mdash; A Pod That Runs Under restricted-v2</h3>
+<p>No <code>runAsUser</code>, non-root, ALL capabilities dropped, default seccomp, and a port above 1024. <code>restricted-v2</code> would add most of these settings anyway. Writing them out keeps the manifest portable and silences Pod Security warnings.</p>
+<pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><span class="key">apiVersion</span>: <span class="str">apps/v1</span>
+<span class="key">kind</span>: <span class="str">Deployment</span>
+<span class="key">metadata</span>:
+  <span class="key">name</span>: <span class="str">web</span>
+<span class="key">spec</span>:
+  <span class="key">selector</span>: { <span class="key">matchLabels</span>: { <span class="key">app</span>: <span class="str">web</span> } }
+  <span class="key">template</span>:
+    <span class="key">metadata</span>: { <span class="key">labels</span>: { <span class="key">app</span>: <span class="str">web</span> } }
+    <span class="key">spec</span>:
+      <span class="key">securityContext</span>:
+        <span class="key">runAsNonRoot</span>: <span class="val">true</span>            <span class="cmt"># no runAsUser: OpenShift assigns one from the range</span>
+        <span class="key">seccompProfile</span>: { <span class="key">type</span>: <span class="str">RuntimeDefault</span> }
+      <span class="key">containers</span>:
+      - <span class="key">name</span>: <span class="str">web</span>
+        <span class="key">image</span>: <span class="str">registry.access.redhat.com/ubi9/httpd-24</span>
+        <span class="key">ports</span>: [ { <span class="key">containerPort</span>: <span class="val">8080</span> } ]   <span class="cmt"># &gt;1024, no root needed</span>
+        <span class="key">securityContext</span>:
+          <span class="key">allowPrivilegeEscalation</span>: <span class="val">false</span>
+          <span class="key">capabilities</span>: { <span class="key">drop</span>: [ <span class="str">"ALL"</span> ] }</pre>
+<pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><span class="kw">oc</span> apply -f web.yaml
+<span class="kw">oc</span> get pod -l app=web -o jsonpath=<span class="str">'{.items[0].metadata.annotations.openshift\.io/scc}{"\n"}'</span>
+<span class="cmt"># restricted-v2       &larr; admitted with the default SCC</span></pre>
+
+<h3>Example 2 &mdash; A Pod That Fails, and How to Fix It</h3>
+<p>A legacy image forces root with <code>runAsUser: 0</code>. The Deployment is created, but <strong>no pod ever appears</strong>. The ReplicaSet cannot create one, so look at the events:</p>
+<pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><span class="kw">oc</span> get deploy legacy
+<span class="cmt"># NAME     READY   UP-TO-DATE   AVAILABLE</span>
+<span class="cmt"># legacy   0/1     0            0</span>
+
+<span class="kw">oc</span> get events --field-selector reason=FailedCreate
+<span class="cmt"># Warning  FailedCreate  replicaset/legacy-6c9f7d8b5  Error creating: pods "legacy-6c9f7d8b5-" is forbidden:</span>
+<span class="cmt">#   unable to validate against any security context constraint: [</span>
+<span class="cmt">#   provider "anyuid": Forbidden: not usable by user or serviceaccount,</span>
+<span class="cmt">#   provider restricted-v2: .containers[0].runAsUser: Invalid value: 0: must be in the ranges: [1000680000, 1000689999],</span>
+<span class="cmt">#   ...</span>
+<span class="cmt">#   provider "privileged": Forbidden: not usable by user or serviceaccount]</span></pre>
+<p><strong>How to read it:</strong> <code>not usable by user or serviceaccount</code> means the ServiceAccount has no access to that SCC. Every other line is an SCC the pod <em>could</em> use, plus the field that broke its rules. Common error fragments:</p>
 <table>
-  <thead><tr><th>Control</th><th>Description</th></tr></thead>
+  <thead><tr><th>Error fragment</th><th>Cause in the pod spec</th><th>Least-privileged SCC if you can&rsquo;t change the spec</th></tr></thead>
   <tbody>
-    <tr><td>Privileged containers</td><td>Allow/deny running as privileged (full host access)</td></tr>
-    <tr><td>Linux capabilities</td><td>Add/drop specific capabilities (NET_ADMIN, SYS_PTRACE, etc.)</td></tr>
-    <tr><td>Host directories</td><td>Allow/deny hostPath volume mounts</td></tr>
-    <tr><td>SELinux context</td><td>Enforce specific SELinux labels on containers</td></tr>
-    <tr><td>User ID</td><td>Run as specific UID or UID range (MustRunAs, MustRunAsRange, RunAsAny)</td></tr>
-    <tr><td>Host namespaces</td><td>Allow/deny access to host PID, IPC namespaces</td></tr>
-    <tr><td>Host networking</td><td>Allow/deny use of host network + host ports</td></tr>
-    <tr><td>FSGroup</td><td>Set filesystem group ownership for volumes</td></tr>
-    <tr><td>Supplemental groups</td><td>Control additional group memberships</td></tr>
-    <tr><td>Read-only root FS</td><td>Force read-only root filesystem</td></tr>
-    <tr><td>Volume types</td><td>Restrict allowed volume types (emptyDir, configMap, PVC, etc.)</td></tr>
-    <tr><td>Seccomp profiles</td><td>Apply syscall filtering profiles</td></tr>
+    <tr><td><code>runAsUser: Invalid value: 0: must be in the ranges</code></td><td><code>runAsUser: 0</code> or another UID outside the range</td><td><code>nonroot-v2</code> for a non-zero UID, <code>anyuid</code> for root</td></tr>
+    <tr><td><code>Host network is not allowed to be used</code></td><td><code>hostNetwork: true</code></td><td><code>hostnetwork-v2</code></td></tr>
+    <tr><td><code>hostPath volumes are not allowed to be used</code></td><td>A <code>hostPath</code> volume</td><td><code>hostmount-anyuid</code> or a custom SCC</td></tr>
+    <tr><td><code>capabilities.add: Invalid value: "NET_ADMIN": capability may not be added</code></td><td>Adding a Linux capability</td><td>A custom SCC that allows only that capability (Example 4)</td></tr>
+    <tr><td><code>Privileged containers are not allowed</code></td><td><code>privileged: true</code></td><td><code>privileged</code>. Cluster admins only; avoid it.</td></tr>
   </tbody>
 </table>
+<p><strong>Fix options, best first:</strong></p>
+<p><strong>&#9312; Fix the image (preferred).</strong> Let any UID in group 0 write where the app needs to. Drop <code>runAsUser: 0</code> from the spec.</p>
+<pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><span class="cmt"># Containerfile</span>
+<span class="kw">RUN</span> chgrp -R 0 /opt/app &amp;&amp; chmod -R g=u /opt/app   <span class="cmt"># root group gets the owner's permissions</span>
+<span class="kw">USER</span> 1001                                         <span class="cmt"># any non-root UID; OpenShift overrides it</span>
+<span class="kw">EXPOSE</span> 8080</pre>
+<p><strong>&#9313; Can&rsquo;t change the image?</strong> Create a <strong>dedicated ServiceAccount</strong> and grant it the <strong>least-privileged</strong> SCC that works. This needs cluster-admin; project admins cannot grant SCCs.</p>
+<pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><span class="kw">oc</span> create sa legacy-sa -n my-ns
+<span class="kw">oc</span> adm policy add-scc-to-user anyuid -z legacy-sa -n my-ns
+<span class="cmt"># creates RoleBinding system:openshift:scc:anyuid in my-ns</span>
+
+<span class="cmt"># Same result, RBAC-style (use verb on the SCC resource)</span>
+<span class="kw">oc</span> create role use-anyuid --verb=use --resource=scc --resource-name=anyuid -n my-ns
+<span class="kw">oc</span> create rolebinding legacy-sa-anyuid --role=use-anyuid --serviceaccount=my-ns:legacy-sa -n my-ns</pre>
+<p><strong>&#9314; Point the Deployment at that ServiceAccount.</strong> Without this step the pod still uses <code>default</code> and fails the same way.</p>
+<pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><span class="kw">oc</span> set serviceaccount deployment/legacy legacy-sa -n my-ns
+<span class="cmt"># or in YAML:  spec.template.spec.serviceAccountName: legacy-sa</span>
+
+<span class="kw">oc</span> get pod -l app=legacy -n my-ns -o jsonpath=<span class="str">'{.items[0].metadata.annotations.openshift\.io/scc}{"\n"}'</span>
+<span class="cmt"># anyuid</span></pre>
+
+<h3>Example 3 &mdash; Troubleshooting Toolkit</h3>
+<pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><span class="cmt"># Which SCC did a running pod get?</span>
+<span class="kw">oc</span> get pod &lt;pod&gt; -o jsonpath=<span class="str">'{.metadata.annotations.openshift\.io/scc}{"\n"}'</span>
+
+<span class="cmt"># Which SCC WOULD admit this manifest? (dry run; uses the SA in the spec)</span>
+<span class="kw">oc</span> adm policy scc-subject-review -f pod.yaml
+<span class="cmt"># RESOURCE      ALLOWED BY</span>
+<span class="cmt"># Pod/legacy    anyuid          (empty = nothing admits it)</span>
+
+<span class="cmt"># Same check, but for a specific ServiceAccount</span>
+<span class="kw">oc</span> adm policy scc-review -z legacy-sa -f pod.yaml
+
+<span class="cmt"># Who can use an SCC? (RBAC grants only)</span>
+<span class="kw">oc</span> adm policy who-can use scc anyuid
+
+<span class="cmt"># List all SCCs, then inspect one (shows users/groups listed in the SCC itself)</span>
+<span class="kw">oc</span> get scc
+<span class="kw">oc</span> describe scc restricted-v2
+
+<span class="cmt"># Namespace UID / SELinux / group ranges</span>
+<span class="kw">oc</span> get ns &lt;ns&gt; -o yaml | grep sa.scc</pre>
+<div class="callout">
+  <strong>Two blind spots:</strong> <code>who-can use scc</code> shows only RBAC grants. <code>describe scc</code> shows only the users and groups listed inside the SCC. Check both before deciding who has access.
+</div>
+
+<h3>Example 4 &mdash; A Minimal Custom SCC</h3>
+<p>When no built-in SCC fits, create your own. Here it is restricted-v2 plus one capability, <code>NET_RAW</code> (for <code>ping</code>). It keeps priority 0, so ordinary pods still match <code>restricted-v2</code> first. Only pods that add <code>NET_RAW</code> fall through to it.</p>
+<pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><span class="key">apiVersion</span>: <span class="str">security.openshift.io/v1</span>
+<span class="key">kind</span>: <span class="str">SecurityContextConstraints</span>
+<span class="key">metadata</span>:
+  <span class="key">name</span>: <span class="str">restricted-netraw</span>
+<span class="key">allowPrivilegedContainer</span>: <span class="val">false</span>
+<span class="key">allowPrivilegeEscalation</span>: <span class="val">false</span>
+<span class="key">allowHostNetwork</span>: <span class="val">false</span>
+<span class="key">allowHostPorts</span>: <span class="val">false</span>
+<span class="key">allowHostPID</span>: <span class="val">false</span>
+<span class="key">allowHostIPC</span>: <span class="val">false</span>
+<span class="key">allowHostDirVolumePlugin</span>: <span class="val">false</span>
+<span class="key">readOnlyRootFilesystem</span>: <span class="val">false</span>
+<span class="key">requiredDropCapabilities</span>: [ <span class="str">ALL</span> ]
+<span class="key">allowedCapabilities</span>: [ <span class="str">NET_BIND_SERVICE</span>, <span class="str">NET_RAW</span> ]   <span class="cmt"># the only change vs restricted-v2</span>
+<span class="key">runAsUser</span>: { <span class="key">type</span>: <span class="str">MustRunAsRange</span> }
+<span class="key">seLinuxContext</span>: { <span class="key">type</span>: <span class="str">MustRunAs</span> }
+<span class="key">fsGroup</span>: { <span class="key">type</span>: <span class="str">MustRunAs</span> }
+<span class="key">supplementalGroups</span>: { <span class="key">type</span>: <span class="str">RunAsAny</span> }
+<span class="key">seccompProfiles</span>: [ <span class="str">runtime/default</span> ]
+<span class="key">volumes</span>: [ <span class="str">configMap</span>, <span class="str">csi</span>, <span class="str">downwardAPI</span>, <span class="str">emptyDir</span>, <span class="str">ephemeral</span>, <span class="str">persistentVolumeClaim</span>, <span class="str">projected</span>, <span class="str">secret</span> ]
+<span class="key">users</span>: []
+<span class="key">groups</span>: []</pre>
+<pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><span class="kw">oc</span> create -f restricted-netraw.yaml
+<span class="kw">oc</span> adm policy add-scc-to-user restricted-netraw -z pinger -n my-ns
+<span class="cmt"># the pod must still request it: securityContext.capabilities.add: ["NET_RAW"]</span></pre>
+<div class="callout danger">
+  <strong>Never edit or delete the built-in SCCs.</strong> Upgrades reset them, and platform pods depend on them. Deleted ones are recreated by the Cluster Version Operator. Copy one into a new SCC instead, and leave <code>priority</code> unset.
+</div>
+
+<h2>SCC Controls</h2>
+<p>The settings inside every SCC, and what <code>restricted-v2</code> uses for each:</p>
+<table>
+  <thead><tr><th>Control</th><th>SCC field</th><th>restricted-v2 default</th></tr></thead>
+  <tbody>
+    <tr><td>Privileged containers</td><td><code>allowPrivilegedContainer</code></td><td>false</td></tr>
+    <tr><td>Privilege escalation (setuid, sudo)</td><td><code>allowPrivilegeEscalation</code></td><td>false</td></tr>
+    <tr><td>Linux capabilities</td><td><code>requiredDropCapabilities</code> / <code>allowedCapabilities</code></td><td>Drop ALL; may add <code>NET_BIND_SERVICE</code></td></tr>
+    <tr><td>User ID</td><td><code>runAsUser</code> (<code>MustRunAs</code>, <code>MustRunAsRange</code>, <code>MustRunAsNonRoot</code>, <code>RunAsAny</code>)</td><td><code>MustRunAsRange</code> (namespace range)</td></tr>
+    <tr><td>SELinux context</td><td><code>seLinuxContext</code></td><td><code>MustRunAs</code> (namespace MCS label)</td></tr>
+    <tr><td>FSGroup (volume group ownership)</td><td><code>fsGroup</code></td><td><code>MustRunAs</code> (namespace range)</td></tr>
+    <tr><td>Supplemental groups</td><td><code>supplementalGroups</code></td><td><code>RunAsAny</code></td></tr>
+    <tr><td>Host PID / IPC namespaces</td><td><code>allowHostPID</code> / <code>allowHostIPC</code></td><td>false</td></tr>
+    <tr><td>Host network and ports</td><td><code>allowHostNetwork</code> / <code>allowHostPorts</code></td><td>false</td></tr>
+    <tr><td>Host directories</td><td><code>allowHostDirVolumePlugin</code></td><td>false</td></tr>
+    <tr><td>Volume types</td><td><code>volumes</code></td><td>configMap, csi, downwardAPI, emptyDir, ephemeral, PVC, projected, secret</td></tr>
+    <tr><td>Read-only root FS</td><td><code>readOnlyRootFilesystem</code></td><td>false (not forced)</td></tr>
+    <tr><td>Seccomp profiles</td><td><code>seccompProfiles</code></td><td><code>runtime/default</code></td></tr>
+    <tr><td>Selection order</td><td><code>priority</code></td><td>unset (0)</td></tr>
+  </tbody>
+</table>
+
+<div class="callout success">
+  <strong>SCC best practices:</strong>
+  <ul style="margin:8px 0 0 0;padding-left:18px">
+    <li><strong>Fix the image first.</strong> Make it work with any UID in group 0 on a port above 1024. Then it runs under <code>restricted-v2</code> with no grants.</li>
+    <li><strong>Least privilege:</strong> nonroot-v2 &rarr; anyuid &rarr; custom SCC. Use <code>privileged</code> only for cluster components.</li>
+    <li><strong>One dedicated ServiceAccount per workload</strong> that needs more. <strong>Never grant SCCs to the <code>default</code> SA.</strong> Every pod in the namespace that doesn&rsquo;t set a ServiceAccount runs as <code>default</code>.</li>
+    <li><strong>Don&rsquo;t edit built-in SCCs</strong> or give custom SCCs a high <code>priority</code>. Both can break platform pods.</li>
+    <li><strong>Verify</strong> with the <code>openshift.io/scc</code> annotation. Don&rsquo;t assume which SCC a pod got.</li>
+  </ul>
+</div>
 
 <h2>RBAC &mdash; Role-Based Access Control</h2>
 <p>RBAC in OpenShift controls <strong>who</strong> can do <strong>what</strong> on <strong>which resources</strong>.</p>
@@ -9590,12 +9788,12 @@ const T = {
   'vbm-wffc-pv':{t:'PV Provisioned + Bound (Topology-Aware)',b:'Only now does the CSI driver provision the volume, on or near the node the scheduler already chose. Guarantees topology match — essential for zonal disks, local volumes, and LVM Storage.'},
 
   // Security
-  'scc-create':{t:'Pod Create',b:'API server receives pod creation request. SCC admission controller intercepts before pod is created.'},
-  'scc-check':{t:'Check ServiceAccount',b:'Lists all SCCs available to the pod\'s ServiceAccount via RoleBindings. Sorted most restrictive first.'},
-  'scc-match':{t:'Match SCC',b:'Tries each SCC in priority order. Mutates pod spec to match (assigns UID from range). First valid SCC wins.'},
-  'scc-allow':{t:'Admitted',b:'Pod passes validation. Runs with selected SCC constraints. SCC recorded as annotation.'},
-  'scc-deny':{t:'Denied',b:'No SCC satisfies pod spec. Forbidden error. Fix: grant less restrictive SCC to SA or adjust pod spec.'},
-  'scc-list':{t:'SCC Priority',b:'restricted-v2 (most restrictive) then nonroot-v2 then anyuid then privileged (full access). Use least privilege.'},
+  'scc-create':{t:'Pod Create',b:'API server receives a pod create request, from you or from a controller such as a ReplicaSet. The SCC admission plugin checks the pod and fills in defaults before it is stored.'},
+  'scc-check':{t:'Check ServiceAccount',b:'Collects every SCC the pod\'s ServiceAccount may "use" (granted through RBAC or the SCC\'s users/groups list). For bare pods you create yourself, your own SCCs count too. For Deployments and Jobs, only the ServiceAccount counts.'},
+  'scc-match':{t:'Match SCC',b:'Sorts the SCCs: highest priority field first (anyuid = 10; unset = 0), then most restrictive, then by name. For each one it fills in defaults (UID from the namespace range, SELinux label, fsGroup) and validates. The first SCC that validates wins.'},
+  'scc-allow':{t:'Admitted',b:'Pod is created with the winning SCC\'s defaults and limits. The SCC name is recorded in the pod annotation openshift.io/scc.'},
+  'scc-deny':{t:'Denied',b:'"unable to validate against any security context constraint". For a Deployment, no pod appears; check the ReplicaSet events. Fix the image or spec first. Otherwise, grant the least-privileged SCC to a dedicated ServiceAccount.'},
+  'scc-list':{t:'Common SCCs',b:'Strict to loose: restricted-v2 (default for authenticated users), nonroot-v2 (any non-root UID), anyuid (any UID including root; priority 10, so it wins whenever available), privileged (everything; cluster components only). Use least privilege.'},
   'sec-rbac':{t:'RBAC',b:'Role-Based Access Control. Rules (verbs + resources + API groups), Roles (collection of rules), Bindings (subjects + role). ClusterRole is cluster-scoped; Role is namespace-scoped.'},
   'rbac-user':{t:'User',b:'Represents a regular OpenShift user. A User and Identity are normally created on first successful login, and administrators can also create or manipulate User objects through the user.openshift.io/v1 API. Authentication and identity mapping still determine login access.'},
   'rbac-group':{t:'Group',b:'Collection of users. Used to grant permissions to multiple users at once. Built-in groups: system:authenticated (all logged-in users), system:unauthenticated, system:authenticated:oauth, system:cluster-admins.'},
@@ -9618,7 +9816,7 @@ const T = {
   'rbac2-cr-edit':{t:'ClusterRole: edit',b:'Read/write access to most namespace-scoped resources including Secrets, ConfigMaps, Deployments, Services, Routes. Cannot manage RBAC. Includes all view permissions. Aggregated via aggregate-to-edit label.'},
   'rbac2-cr-admin':{t:'ClusterRole: admin',b:'Full namespace control. Includes all edit permissions plus RBAC management (create RoleBindings, grant view/edit to others). Cannot modify ResourceQuota, LimitRange, or the namespace itself. Aggregated via aggregate-to-admin label.'},
   'rbac2-cr-cluster-admin':{t:'ClusterRole: cluster-admin',b:'Superuser access. Full control over all resources in all namespaces plus cluster-scoped resources (nodes, PVs, CRDs, namespaces). Not aggregated. Bound via ClusterRoleBinding only. Use sparingly — principle of least privilege.'},
-  'sec-scc':{t:'SCC',b:'Security Context Constraints. Controls: privileged containers, capabilities, host dirs, SELinux, UID, host namespaces/networking, FSGroup, supplemental groups, read-only root FS, volume types, seccomp.'},
+  'sec-scc':{t:'SCC',b:'Security Context Constraints: OpenShift admission rules for what a pod may do on the node. Controls privileged containers, privilege escalation, capabilities, host dirs, SELinux, UID, host namespaces/networking, FSGroup, supplemental groups, read-only root FS, volume types, seccomp. Default: restricted-v2.'},
   'sec-netpol':{t:'NetworkPolicy',b:'Kubernetes-native microsegmentation. Controls pod ingress/egress at network level.'},
   'sec-oauth':{t:'OAuth / OIDC',b:'OpenShift OAuth server handles authentication. Flow: User > API > OAuth Server > Identity Provider > validate > create Identity + User > Token.'},
   'sec-selinux':{t:'SELinux',b:'Always enforcing on RHCOS. Provides mandatory access control. Prevents container escapes.'},
