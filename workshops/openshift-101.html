@@ -638,20 +638,132 @@ html.dark code { color:#5b9cf5; }
 <!-- ================ SECTION 1: WHAT IS OPENSHIFT ================ -->
 <div class="page active" id="page-platform">
 <h1>What is OpenShift?</h1>
-<p class="page-subtitle">Enterprise Kubernetes with built-in security, automation, and a complete developer experience.</p>
+<p class="page-subtitle">Red Hat&rsquo;s enterprise Kubernetes: the cluster, its operating system, and the everyday tools, built and supported as one product.</p>
 
 <div class="callout warn">
-  <strong>Documentation baseline:</strong> This guide is verified against <strong>OpenShift Container Platform 4.22</strong> (Kubernetes 1.35) as of <strong>11 July 2026</strong>. Product add-ons follow their own compatibility and support lifecycles. Confirm release-specific procedures in the <a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22" target="_blank" rel="noopener">official OCP 4.22 documentation</a> before applying them to a cluster.
+  <strong>Documentation baseline:</strong> This guide is verified against <strong>OpenShift Container Platform 4.22</strong> (Kubernetes 1.35) as of <strong>11 July 2026</strong>. OpenShift 5.0 became generally available on 3 November 2026; this guide does not cover it yet. Add-on products follow their own lifecycles. Check the <a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22" target="_blank" rel="noopener">official OCP 4.22 documentation</a> before you change a cluster.
 </div>
 
 <h2>OpenShift at a Glance</h2>
-<p><strong>Red Hat OpenShift Container Platform (OCP)</strong> is an enterprise Kubernetes distribution. It extends upstream Kubernetes with automated operations, consistent security, and developer tooling. Deploy and manage containerized applications at scale &mdash; on-premises, cloud, or edge.</p>
+<p><strong>Red Hat OpenShift Container Platform (OCP)</strong> is a Kubernetes distribution that Red Hat builds, tests, and supports. Kubernetes on its own schedules and runs containers. OpenShift ships Kubernetes together with the parts a production cluster needs around it:</p>
+<ul>
+  <li><strong>Operating system</strong> &mdash; RHCOS on every node, updated by the cluster itself</li>
+  <li><strong>Networking and routing</strong> &mdash; OVN-Kubernetes, plus an HAProxy router that gives each app a URL (a <em>Route</em>)</li>
+  <li><strong>Registry and builds</strong> &mdash; an internal image registry, and builds straight from source code (S2I)</li>
+  <li><strong>Monitoring</strong> &mdash; Prometheus and Alertmanager for the platform, running from day one</li>
+  <li><strong>Security and login</strong> &mdash; a built-in OAuth server, RBAC, and Security Context Constraints (SCCs)</li>
+  <li><strong>Web console and CLI</strong> &mdash; a browser UI and the <code>oc</code> command</li>
+  <li><strong>Operators</strong> &mdash; controllers that install, update, and repair the platform and its add-ons</li>
+</ul>
 
 <div class="callout">
-  <strong>OpenShift = Kubernetes + Enterprise Platform:</strong> Core OCP includes the Kubernetes control plane, RHCOS for control-plane nodes, CRI-O, OVN-Kubernetes, cluster Operators, OAuth, the web console, ingress, the internal registry Operator, and platform monitoring. Pipelines, GitOps, logging, Virtualization, ACM, ACS, ODF, Quay, and cert-manager are layered products or Operators: entitlement varies by edition and they are not all installed by default.
+  <strong>Analogy:</strong> Kubernetes is the <strong>engine</strong>. OpenShift is the <strong>complete car</strong>: engine, body, dashboard, and brakes, built and tested together, with a warranty (Red Hat support) and a service plan (tested updates for the whole stack).
 </div>
 
+<table>
+  <thead><tr><th>Who</th><th>What they get</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Platform and operations teams</strong></td><td>One tested stack to install, update, and monitor, instead of a dozen hand-picked parts</td></tr>
+    <tr><td><strong>Developers</strong></td><td>Deploy from Git or an image with one command; get a URL, logs, and metrics in the console</td></tr>
+    <tr><td><strong>Security and compliance teams</strong></td><td>Non-root containers by default, audited RBAC, optional FIPS mode set at install time</td></tr>
+    <tr><td><strong>Hybrid-cloud organizations</strong></td><td>The same platform on bare metal, VMware vSphere, AWS, Azure, Google Cloud, and edge sites</td></tr>
+  </tbody>
+</table>
+
+<div class="callout">
+  <strong>Included vs add-on:</strong> Every cluster gets the items in the list above. CI/CD (Pipelines), GitOps, logging, Virtualization, ACM, ACS, ODF, and Quay are <strong>Operators you install</strong> from the software catalog (<em>Ecosystem &rarr; Software Catalog</em>, formerly OperatorHub) when you need them. Your edition (see below) decides which ones you are entitled to.
+</div>
+
+<h2>OpenShift vs Kubernetes</h2>
+<table>
+  <thead><tr><th>Area</th><th>Upstream Kubernetes</th><th>OpenShift 4.22</th></tr></thead>
+  <tbody>
+    <tr><td>Node OS</td><td>You choose, install, and patch it</td><td>RHCOS on every node, updated together with the cluster</td></tr>
+    <tr><td>Installation</td><td>kubeadm or vendor tools</td><td>Assisted Installer, Agent-based Installer, installer-provisioned (IPI), or user-provisioned (UPI)</td></tr>
+    <tr><td>Upgrades</td><td>Depends on the distribution; often manual</td><td>One tested update path; the Cluster Version Operator updates platform and OS together</td></tr>
+    <tr><td>Networking</td><td>Pick and install a CNI plugin</td><td>OVN-Kubernetes by default</td></tr>
+    <tr><td>Exposing apps</td><td>Ingress API; install a controller yourself</td><td>HAProxy router built in; both <strong>Route</strong> and Ingress work</td></tr>
+    <tr><td>Registry and builds</td><td>Bring your own</td><td>Internal registry; BuildConfig and S2I build images inside the cluster</td></tr>
+    <tr><td>Container security</td><td>Pod Security Admission; images may run as root</td><td>SCC <code>restricted-v2</code> by default: random non-root UID, no extra Linux capabilities</td></tr>
+    <tr><td>Login</td><td>Bring your own</td><td>Built-in OAuth server (LDAP, OIDC, HTPasswd, GitHub, and more)</td></tr>
+    <tr><td>Monitoring</td><td>Bring your own</td><td>Platform Prometheus and Alertmanager by default; monitoring for your own apps is opt-in</td></tr>
+    <tr><td>CI/CD, GitOps, logging</td><td>Bring your own</td><td>Supported Operators (Pipelines/Tekton, GitOps/Argo CD, Logging), installed when needed</td></tr>
+    <tr><td>Web console</td><td>Optional dashboard</td><td>RBAC-aware console (one unified view since 4.19)</td></tr>
+    <tr><td>CLI</td><td><code>kubectl</code></td><td><code>oc</code>, a superset of <code>kubectl</code>; <code>kubectl</code> is also included</td></tr>
+    <tr><td>Support</td><td>Community, or your vendor</td><td>Red Hat, per your subscription</td></tr>
+  </tbody>
+</table>
+<div class="callout warn">
+  <strong>First surprise for newcomers:</strong> many Docker Hub images expect to run as root. Under <code>restricted-v2</code> they start with a random UID and can fail with <code>Permission denied</code>. See <span class="xlink" onclick="navigate('security')">Security &amp; SCC</span> for why and how to fix the image.
+</div>
+
+<h2>Your First 5 Minutes: Kubernetes vs OpenShift</h2>
+<p>Same goal on both platforms: run a Node.js app from a Git repository and give it a public URL.</p>
+
+<h3>On Upstream Kubernetes</h3>
+<p>You build and push the image yourself. An Ingress controller and DNS must already exist.</p>
+<pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><span class="cmt"># 1. Build and push the image from your laptop (needs a registry account)</span>
+<span class="kw">podman</span> build -t quay.io/me/hello:1.0 .
+<span class="kw">podman</span> push quay.io/me/hello:1.0
+
+<span class="cmt"># 2. Create a namespace, a Deployment, and a Service</span>
+<span class="kw">kubectl</span> create namespace demo
+<span class="kw">kubectl</span> create deployment hello --image=quay.io/me/hello:1.0 -n demo
+<span class="kw">kubectl</span> expose deployment hello --port=8080 -n demo
+
+<span class="cmt"># 3. Publish it (works only if an Ingress controller is installed and DNS points at it)</span>
+<span class="kw">kubectl</span> create ingress hello --rule="hello.example.com/*=hello:8080" -n demo</pre>
+
+<h3>On OpenShift</h3>
+<p>OpenShift builds the image inside the cluster, stores it in the internal registry, and the router gives you a URL.</p>
+<pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><span class="cmt"># 1. Create a project: a namespace in which you are automatically admin</span>
+<span class="kw">oc</span> new-project demo
+<span class="cmt"># Now using project "demo" on server "https://api.cluster.example.com:6443".</span>
+
+<span class="cmt"># 2. Build from Git with S2I and deploy ("nodejs~" = use the Node.js builder image)</span>
+<span class="kw">oc</span> new-app nodejs~https://github.com/sclorg/nodejs-ex.git --name=hello
+<span class="cmt"># --&gt; Creating resources ...</span>
+<span class="cmt">#     imagestream.image.openshift.io "hello" created</span>
+<span class="cmt">#     buildconfig.build.openshift.io "hello" created</span>
+<span class="cmt">#     deployment.apps "hello" created</span>
+<span class="cmt">#     service "hello" created</span>
+<span class="cmt"># --&gt; Success</span>
+<span class="cmt">#     Build scheduled, use 'oc logs -f buildconfig/hello' to track its progress.</span>
+
+<span class="cmt"># 3. Publish it with a Route; the hostname is generated for you</span>
+<span class="kw">oc</span> expose service/hello
+<span class="cmt"># route.route.openshift.io/hello exposed</span>
+
+<span class="kw">oc</span> get route hello
+<span class="cmt"># NAME    HOST/PORT                             PATH   SERVICES   PORT       TERMINATION   WILDCARD</span>
+<span class="cmt"># hello   hello-demo.apps.cluster.example.com          hello      8080-tcp                 None</span></pre>
+
+<table>
+  <thead><tr><th>Step</th><th>Kubernetes</th><th>OpenShift</th></tr></thead>
+  <tbody>
+    <tr><td>Namespace</td><td><code>kubectl create namespace</code> needs cluster-level rights</td><td><code>oc new-project</code> is self-service for any logged-in user, who becomes the project admin</td></tr>
+    <tr><td>Image</td><td>You build, push, and host it</td><td>A BuildConfig runs S2I in the cluster and pushes to the internal registry (tracked by an ImageStream)</td></tr>
+    <tr><td>URL</td><td>You install an Ingress controller and set up DNS</td><td>A Route on the built-in router; the <code>*.apps</code> wildcard DNS exists from install time</td></tr>
+    <tr><td>Rebuild after a code change</td><td>Your own CI pipeline</td><td><code>oc start-build hello</code>, or a Git webhook trigger</td></tr>
+  </tbody>
+</table>
+<p>The <code>nodejs</code> builder image stream comes from the Cluster Samples Operator, which is deprecated and may be missing on disconnected clusters. Deploying an existing image works everywhere: <code>oc new-app quay.io/me/hello:1.0</code>. Ingress objects also work; OpenShift turns each one into a Route automatically.</p>
+
+<h2><code>oc</code> vs <code>kubectl</code></h2>
+<p><code>oc</code> is a superset of <code>kubectl</code>: every <code>kubectl</code> command also works as an <code>oc</code> command. The supported <code>kubectl</code> binary ships in the same download, so existing scripts keep working. <code>oc</code> adds OpenShift-specific commands:</p>
+<table>
+  <thead><tr><th><code>oc</code> command</th><th>What it does</th><th>Closest <code>kubectl</code></th></tr></thead>
+  <tbody>
+    <tr><td><code>oc login https://api.&lt;cluster&gt;:6443</code></td><td>Log in with your OpenShift user and get a token</td><td>Edit kubeconfig yourself</td></tr>
+    <tr><td><code>oc new-project</code> / <code>oc project</code></td><td>Create or switch projects</td><td><code>kubectl create namespace</code> / <code>kubectl config set-context --current --namespace=</code></td></tr>
+    <tr><td><code>oc new-app</code>, <code>oc start-build</code></td><td>Build and deploy from source or an image</td><td>None</td></tr>
+    <tr><td><code>oc expose service/&lt;name&gt;</code></td><td>Create a Route for a Service</td><td><code>kubectl expose</code> only creates a Service</td></tr>
+    <tr><td><code>oc adm</code> (<code>upgrade</code>, <code>must-gather</code>, <code>policy</code>, <code>drain</code>)</td><td>Cluster administration</td><td>Only <code>kubectl drain</code> overlaps</td></tr>
+  </tbody>
+</table>
+
 <h2>Architecture Overview</h2>
+<p>Blue boxes are upstream Kubernetes. Rose boxes are what OpenShift adds or swaps in. Hover over any box for details.</p>
 <div class="diagram-box">
   <div class="diagram-title">OpenShift Container Platform Architecture</div>
   <svg width="820" height="540" viewBox="0 0 820 540" fill="none" xmlns="http://www.w3.org/2000/svg" style="font-family:'DM Sans',system-ui,sans-serif">
@@ -709,13 +821,13 @@ html.dark code { color:#5b9cf5; }
     <!-- ===== WORKER NODES ===== -->
     <g class="d-node" data-tip="arch-worker">
       <rect x="10" y="216" width="800" height="138" rx="12" fill="rgba(74,222,128,.04)" stroke="var(--green)" stroke-width="1.5" stroke-opacity=".3"/>
-      <text x="410" y="238" text-anchor="middle" fill="var(--green)" font-weight="700" font-size="13">WORKER NODES &mdash; Nx scalable (RHCOS / RHEL)</text>
+      <text x="410" y="238" text-anchor="middle" fill="var(--green)" font-weight="700" font-size="13">WORKER NODES &mdash; Nx scalable (RHCOS)</text>
 
       <!-- OCP replaces: CRI-O -->
       <g class="d-node" data-tip="arch-crio">
         <rect x="28" y="252" width="108" height="42" rx="8" fill="rgba(225,29,72,.06)" stroke="var(--rose)" stroke-width="1.5" stroke-opacity=".7"/>
         <text x="82" y="268" text-anchor="middle" fill="var(--rose)" font-weight="700" font-size="10">CRI-O</text>
-        <text x="82" y="282" text-anchor="middle" fill="var(--text-dim)" font-size="6.5">Replaces containerd</text>
+        <text x="82" y="282" text-anchor="middle" fill="var(--text-dim)" font-size="6.5">CRI runtime (not containerd)</text>
       </g>
 
       <!-- K8s native: kubelet -->
@@ -749,7 +861,7 @@ html.dark code { color:#5b9cf5; }
       <!-- OCP adds: Platform Services -->
       <g class="d-node" data-tip="arch-platsvc">
         <rect x="28" y="308" width="768" height="34" rx="6" fill="rgba(225,29,72,.04)" stroke="var(--rose)" stroke-opacity=".3" stroke-dasharray="4 2"/>
-        <text x="410" y="330" text-anchor="middle" fill="var(--rose)" font-weight="600" font-size="9">PLATFORM SERVICES (OCP adds): HAProxy Router | Internal Registry | Prometheus | Alertmanager | Console UI | CoreDNS</text>
+        <text x="410" y="330" text-anchor="middle" fill="var(--rose)" font-weight="600" font-size="9">PLATFORM SERVICES (OCP adds): HAProxy Router | Internal Registry | Prometheus | Alertmanager | S2I Builds</text>
       </g>
     </g>
 
@@ -789,126 +901,15 @@ html.dark code { color:#5b9cf5; }
   </svg>
 </div>
 
-<h2>Version Alignment &mdash; OCP, RHCOS, CRI-O &amp; Kubernetes</h2>
-<p>Core OpenShift versions are tightly coupled with RHCOS, CRI-O, and Kubernetes. They are <strong>tested, qualified, and shipped together</strong> as a matched set. The Cluster Version Operator coordinates core platform updates, while layered Operators such as GitOps, Pipelines, ACM, ACS, ODF, and Quay have separate releases and compatibility matrices. RHEL compute nodes also retain a separate operating-system maintenance lifecycle.</p>
-
-<div class="diagram-box">
-  <div class="diagram-title">OCP Core Version Alignment &mdash; Platform Components Move Together</div>
-  <svg width="820" height="330" viewBox="0 0 820 330" fill="none" xmlns="http://www.w3.org/2000/svg" style="font-family:'DM Sans',system-ui,sans-serif">
-    <defs>
-      <marker id="aVer" markerWidth="7" markerHeight="5" refX="7" refY="2.5" orient="auto"><path d="M0,0L7,2.5L0,5" fill="var(--blue)"/></marker>
-      <marker id="aVerG" markerWidth="7" markerHeight="5" refX="7" refY="2.5" orient="auto"><path d="M0,0L7,2.5L0,5" fill="var(--green)"/></marker>
-    </defs>
-
-    <!-- ===== TOP: Version mapping table ===== -->
-    <rect x="10" y="10" width="800" height="150" rx="12" fill="var(--bg-surface)" stroke="var(--border)"/>
-    <text x="410" y="32" text-anchor="middle" fill="var(--text-bright)" font-weight="700" font-size="11">Version Mapping (each OCP release pins exact versions)</text>
-
-    <!-- Column headers -->
-    <text x="60" y="56" text-anchor="middle" fill="var(--rose)" font-weight="700" font-size="9.5">OCP</text>
-    <text x="210" y="56" text-anchor="middle" fill="var(--amber)" font-weight="700" font-size="9.5">RHCOS</text>
-    <text x="390" y="56" text-anchor="middle" fill="var(--green)" font-weight="700" font-size="9.5">CRI-O</text>
-    <text x="570" y="56" text-anchor="middle" fill="var(--blue)" font-weight="700" font-size="9.5">Kubernetes</text>
-    <text x="740" y="56" text-anchor="middle" fill="var(--purple)" font-weight="700" font-size="9.5">RHCOS Base</text>
-    <line x1="20" y1="62" x2="800" y2="62" stroke="var(--border)" stroke-width="1"/>
-
-    <!-- Row 1: OCP 4.22 -->
-    <g class="d-node" data-tip="ver-ocp422">
-      <rect x="15" y="68" width="90" height="24" rx="5" fill="var(--rose-dim)" stroke="var(--rose)" stroke-opacity=".3"/>
-      <text x="60" y="84" text-anchor="middle" fill="var(--rose)" font-weight="600" font-size="9">4.22</text>
-    </g>
-    <text x="210" y="84" text-anchor="middle" fill="var(--text)" font-size="8.5">422.98.x</text>
-    <text x="390" y="84" text-anchor="middle" fill="var(--text)" font-size="8.5">1.35.x</text>
-    <text x="570" y="84" text-anchor="middle" fill="var(--text)" font-size="8.5">1.35</text>
-    <text x="740" y="84" text-anchor="middle" fill="var(--text)" font-size="8.5">RHEL 9.8</text>
-
-    <!-- Row 2: OCP 4.20 -->
-    <g class="d-node" data-tip="ver-ocp420">
-      <rect x="15" y="96" width="90" height="24" rx="5" fill="var(--rose-dim)" stroke="var(--rose)" stroke-opacity=".2"/>
-      <text x="60" y="112" text-anchor="middle" fill="var(--rose)" font-weight="600" font-size="9">4.20 EUS</text>
-    </g>
-    <text x="210" y="112" text-anchor="middle" fill="var(--text)" font-size="8.5">420.96.x</text>
-    <text x="390" y="112" text-anchor="middle" fill="var(--text)" font-size="8.5">1.33.x</text>
-    <text x="570" y="112" text-anchor="middle" fill="var(--text)" font-size="8.5">1.33</text>
-    <text x="740" y="112" text-anchor="middle" fill="var(--text)" font-size="8.5">RHEL 9.6</text>
-
-    <!-- Row 3: OCP 4.18 -->
-    <g class="d-node" data-tip="ver-ocp418">
-      <rect x="15" y="124" width="90" height="24" rx="5" fill="var(--rose-dim)" stroke="var(--rose)" stroke-opacity=".15"/>
-      <text x="60" y="140" text-anchor="middle" fill="var(--rose)" font-weight="600" font-size="9">4.18 EUS</text>
-    </g>
-    <text x="210" y="140" text-anchor="middle" fill="var(--text)" font-size="8.5">418.94.x</text>
-    <text x="390" y="140" text-anchor="middle" fill="var(--text)" font-size="8.5">1.31.x</text>
-    <text x="570" y="140" text-anchor="middle" fill="var(--text)" font-size="8.5">1.31</text>
-    <text x="740" y="140" text-anchor="middle" fill="var(--text)" font-size="8.5">RHEL 9.4</text>
-
-    <!-- ===== MIDDLE: Lock-step visual ===== -->
-    <rect x="10" y="174" width="800" height="92" rx="12" fill="rgba(26,115,232,.015)" stroke="var(--blue)" stroke-opacity=".2" stroke-dasharray="6"/>
-    <text x="410" y="194" text-anchor="middle" fill="var(--blue)" font-weight="700" font-size="10">How It Works &mdash; One Core Platform Update, Coordinated by CVO</text>
-
-    <!-- OCP box -->
-    <g class="d-node" data-tip="ver-ocp-role">
-      <rect x="24" y="206" width="130" height="46" rx="8" fill="var(--rose-dim)" stroke="var(--rose)" stroke-opacity=".5"/>
-      <text x="89" y="226" text-anchor="middle" fill="var(--rose)" font-weight="700" font-size="10">OpenShift 4.x</text>
-      <text x="89" y="242" text-anchor="middle" fill="var(--text-dim)" font-size="7.5">CVO orchestrates</text>
-    </g>
-    <line x1="154" y1="229" x2="182" y2="229" stroke="var(--blue)" stroke-width="1.5" marker-end="url(#aVer)"/>
-
-    <!-- RHCOS box -->
-    <g class="d-node" data-tip="ver-rhcos-role">
-      <rect x="182" y="206" width="130" height="46" rx="8" fill="var(--amber-dim)" stroke="var(--amber)" stroke-opacity=".5"/>
-      <text x="247" y="226" text-anchor="middle" fill="var(--amber)" font-weight="700" font-size="10">RHCOS</text>
-      <text x="247" y="242" text-anchor="middle" fill="var(--text-dim)" font-size="7.5">MCO applies OS update</text>
-    </g>
-    <line x1="312" y1="229" x2="340" y2="229" stroke="var(--blue)" stroke-width="1.5" marker-end="url(#aVer)"/>
-
-    <!-- CRI-O box -->
-    <g class="d-node" data-tip="ver-crio-role">
-      <rect x="340" y="206" width="130" height="46" rx="8" fill="var(--green-dim)" stroke="var(--green)" stroke-opacity=".5"/>
-      <text x="405" y="226" text-anchor="middle" fill="var(--green)" font-weight="700" font-size="10">CRI-O</text>
-      <text x="405" y="242" text-anchor="middle" fill="var(--text-dim)" font-size="7.5">Bundled in RHCOS</text>
-    </g>
-    <line x1="470" y1="229" x2="498" y2="229" stroke="var(--blue)" stroke-width="1.5" marker-end="url(#aVer)"/>
-
-    <!-- Kubernetes box -->
-    <g class="d-node" data-tip="ver-k8s-role">
-      <rect x="498" y="206" width="130" height="46" rx="8" fill="var(--blue-dim)" stroke="var(--blue)" stroke-opacity=".5"/>
-      <text x="563" y="226" text-anchor="middle" fill="var(--blue)" font-weight="700" font-size="10">Kubernetes</text>
-      <text x="563" y="242" text-anchor="middle" fill="var(--text-dim)" font-size="7.5">API/kubelet version</text>
-    </g>
-    <line x1="628" y1="229" x2="656" y2="229" stroke="var(--blue)" stroke-width="1.5" marker-end="url(#aVer)"/>
-
-    <!-- Kernel box -->
-    <g class="d-node" data-tip="ver-kernel-role">
-      <rect x="656" y="206" width="140" height="46" rx="8" fill="var(--purple-dim)" stroke="var(--purple)" stroke-opacity=".5"/>
-      <text x="726" y="226" text-anchor="middle" fill="var(--purple)" font-weight="700" font-size="10">RHCOS Base</text>
-      <text x="726" y="242" text-anchor="middle" fill="var(--text-dim)" font-size="7.5">RHEL packages + kernel</text>
-    </g>
-
-    <!-- ===== BOTTOM: Key rules ===== -->
-    <rect x="10" y="278" width="800" height="42" rx="10" fill="var(--bg-surface)" stroke="var(--border)"/>
-    <text x="22" y="296" fill="var(--text-bright)" font-weight="700" font-size="9">Key Rules:</text>
-    <text x="22" y="312" fill="var(--text-muted)" font-size="8">&#8226; CRI-O major.minor matches Kubernetes major.minor (for example, 1.35 in OCP 4.22)</text>
-    <text x="410" y="296" fill="var(--text-muted)" font-size="8">&#8226; RHCOS build numbers vary by OCP z-stream; verify the installed release image</text>
-    <text x="410" y="312" fill="var(--text-muted)" font-size="8">&#8226; Layered Operators and RHEL workers have separate update lifecycles</text>
-  </svg>
-</div>
-
-<h2>RHCOS &mdash; Red Hat Enterprise Linux CoreOS</h2>
-<p>RHCOS is OpenShift's controlled-immutable, container-optimized operating system. It is required for bootstrap and control-plane machines and is the default for compute machines. Supported user-provisioned installations can instead use supported RHEL compute nodes, whose operating-system lifecycle is managed separately.</p>
-
-<div class="callout">
-  <strong>Manage RHCOS declaratively:</strong> The Machine Config Operator (MCO) applies supported host configuration such as CRI-O and kubelet settings, registries, files, systemd units, kernel arguments, and SSH keys. Administrators still own capacity, health, change review, upgrade readiness, troubleshooting, and recovery; routine package-by-package administration and direct SSH changes are discouraged.
-</div>
-
-<ul>
-  <li><strong>Versioned with OCP</strong> &mdash; RHCOS releases are tied to OpenShift versions; they are tested and qualified together</li>
-  <li><strong>Cluster-managed</strong> &mdash; MCO handles CRI-O configuration, kubelet configuration, authorized container registries, and SSH access configuration</li>
-  <li><strong>CRI-O tracks Kubernetes</strong> &mdash; The CRI-O container runtime version is matched to the Kubernetes version in each OCP release</li>
-  <li><strong>Controlled immutability</strong> &mdash; Host changes are delivered as a tested OS image or declarative machine configuration rather than ad hoc package updates; deployments are transactional and rollback-capable</li>
-</ul>
-
 <h2>High-Level Deployment Architecture</h2>
+<p>A typical production cluster has three control plane nodes, a set of worker nodes, and two load balancers. Two DNS names front everything:</p>
+<table>
+  <thead><tr><th>DNS name</th><th>Points to</th><th>Example use</th></tr></thead>
+  <tbody>
+    <tr><td><code>api.&lt;cluster&gt;.&lt;domain&gt;</code></td><td>API load balancer, port 6443 &rarr; control plane</td><td><code>oc login https://api.prod.example.com:6443</code></td></tr>
+    <tr><td><code>*.apps.&lt;cluster&gt;.&lt;domain&gt;</code></td><td>Apps load balancer, ports 80/443 &rarr; routers on worker or infra nodes</td><td><code>https://hello-demo.apps.prod.example.com</code></td></tr>
+  </tbody>
+</table>
 <div class="diagram-box">
   <div class="diagram-title">Typical OpenShift Cluster &mdash; Load Balancers, Node Roles &amp; Network Layers</div>
   <svg width="820" height="390" viewBox="0 0 820 390" fill="none" xmlns="http://www.w3.org/2000/svg" style="font-family:'DM Sans',system-ui,sans-serif">
@@ -1067,34 +1068,142 @@ html.dark code { color:#5b9cf5; }
     <text x="650" y="375" fill="var(--text-muted)" font-size="8">Worker Node</text>
   </svg>
 </div>
+<p>See <span class="xlink" onclick="navigate('nodes')">Nodes &amp; Node Types</span> for node roles and infra nodes, and <span class="xlink" onclick="navigate('networking')">Networking &amp; Routes</span> for how traffic reaches a pod.</p>
 
-<h2>OpenShift vs Kubernetes</h2>
-<table>
-  <thead><tr><th>Capability</th><th>Kubernetes (Upstream)</th><th>OpenShift (OCP)</th></tr></thead>
-  <tbody>
-    <tr><td>Operating System</td><td>Selected and managed by the cluster operator</td><td>RHCOS required for control plane; RHCOS or supported RHEL for eligible compute nodes</td></tr>
-    <tr><td>Installation</td><td>Community and vendor-specific tools such as kubeadm</td><td>Installer-provisioned, user-provisioned, Assisted, and Agent-based workflows</td></tr>
-    <tr><td>Upgrades</td><td>Mechanism and support depend on the chosen distribution</td><td>Recommended update graph coordinated by the Cluster Version Operator</td></tr>
-    <tr><td>Networking</td><td>CNI implementation selected separately</td><td>OVN-Kubernetes is the supported default</td></tr>
-    <tr><td>Ingress</td><td>Ingress API; controller selected separately</td><td>Ingress Operator, HAProxy router, Kubernetes Ingress, and OpenShift Route</td></tr>
-    <tr><td>Registry</td><td>Registry selected separately</td><td>Integrated image registry Operator; production storage still requires configuration</td></tr>
-    <tr><td>Security</td><td>RBAC and Pod Security Admission primitives</td><td>RBAC, SCC, OAuth, and optional install-time FIPS mode</td></tr>
-    <tr><td>Monitoring</td><td>Monitoring stack selected separately</td><td>Core platform Prometheus and Alertmanager deployed by default</td></tr>
-    <tr><td>CI/CD &amp; GitOps</td><td>Tools selected separately</td><td>Supported Pipelines (Tekton) and GitOps (Argo CD) Operators; installed separately</td></tr>
-    <tr><td>Operators</td><td>Operator frameworks and catalogs are optional</td><td>OLM and OperatorHub integration; individual Operators are installed separately</td></tr>
-    <tr><td>Console</td><td>Dashboard or vendor UI selected separately</td><td>Integrated, RBAC-aware web console with unified perspectives in OCP 4.19+</td></tr>
-    <tr><td>Support</td><td>Varies by Kubernetes distribution and provider</td><td>Red Hat subscription support with terms determined by the selected offering</td></tr>
-  </tbody>
-</table>
+<h2>Version Alignment &mdash; OCP, RHCOS, CRI-O &amp; Kubernetes</h2>
+<p>Each OpenShift release pins one Kubernetes version, one CRI-O version, and one RHCOS image. Red Hat tests them together, and the Cluster Version Operator (CVO) updates them together. Layered Operators such as GitOps, Pipelines, ACM, ACS, ODF, and Quay have their own releases and compatibility matrices.</p>
+<div class="diagram-box">
+  <div class="diagram-title">OCP Core Version Alignment &mdash; Platform Components Move Together</div>
+  <svg width="820" height="330" viewBox="0 0 820 330" fill="none" xmlns="http://www.w3.org/2000/svg" style="font-family:'DM Sans',system-ui,sans-serif">
+    <defs>
+      <marker id="aVer" markerWidth="7" markerHeight="5" refX="7" refY="2.5" orient="auto"><path d="M0,0L7,2.5L0,5" fill="var(--blue)"/></marker>
+      <marker id="aVerG" markerWidth="7" markerHeight="5" refX="7" refY="2.5" orient="auto"><path d="M0,0L7,2.5L0,5" fill="var(--green)"/></marker>
+    </defs>
+
+    <!-- ===== TOP: Version mapping table ===== -->
+    <rect x="10" y="10" width="800" height="150" rx="12" fill="var(--bg-surface)" stroke="var(--border)"/>
+    <text x="410" y="32" text-anchor="middle" fill="var(--text-bright)" font-weight="700" font-size="11">Version Mapping (each OCP release pins exact versions)</text>
+
+    <!-- Column headers -->
+    <text x="60" y="56" text-anchor="middle" fill="var(--rose)" font-weight="700" font-size="9.5">OCP</text>
+    <text x="210" y="56" text-anchor="middle" fill="var(--amber)" font-weight="700" font-size="9.5">RHCOS</text>
+    <text x="390" y="56" text-anchor="middle" fill="var(--green)" font-weight="700" font-size="9.5">CRI-O</text>
+    <text x="570" y="56" text-anchor="middle" fill="var(--blue)" font-weight="700" font-size="9.5">Kubernetes</text>
+    <text x="740" y="56" text-anchor="middle" fill="var(--purple)" font-weight="700" font-size="9.5">RHCOS Base</text>
+    <line x1="20" y1="62" x2="800" y2="62" stroke="var(--border)" stroke-width="1"/>
+
+    <!-- Row 1: OCP 4.22 -->
+    <g class="d-node" data-tip="ver-ocp422">
+      <rect x="15" y="68" width="90" height="24" rx="5" fill="var(--rose-dim)" stroke="var(--rose)" stroke-opacity=".3"/>
+      <text x="60" y="84" text-anchor="middle" fill="var(--rose)" font-weight="600" font-size="9">4.22 EUS</text>
+    </g>
+    <text x="210" y="84" text-anchor="middle" fill="var(--text)" font-size="8.5">9.8.x</text>
+    <text x="390" y="84" text-anchor="middle" fill="var(--text)" font-size="8.5">1.35.x</text>
+    <text x="570" y="84" text-anchor="middle" fill="var(--text)" font-size="8.5">1.35</text>
+    <text x="740" y="84" text-anchor="middle" fill="var(--text)" font-size="8.5">RHEL 9.8</text>
+
+    <!-- Row 2: OCP 4.20 -->
+    <g class="d-node" data-tip="ver-ocp420">
+      <rect x="15" y="96" width="90" height="24" rx="5" fill="var(--rose-dim)" stroke="var(--rose)" stroke-opacity=".2"/>
+      <text x="60" y="112" text-anchor="middle" fill="var(--rose)" font-weight="600" font-size="9">4.20 EUS</text>
+    </g>
+    <text x="210" y="112" text-anchor="middle" fill="var(--text)" font-size="8.5">9.6.x</text>
+    <text x="390" y="112" text-anchor="middle" fill="var(--text)" font-size="8.5">1.33.x</text>
+    <text x="570" y="112" text-anchor="middle" fill="var(--text)" font-size="8.5">1.33</text>
+    <text x="740" y="112" text-anchor="middle" fill="var(--text)" font-size="8.5">RHEL 9.6</text>
+
+    <!-- Row 3: OCP 4.18 -->
+    <g class="d-node" data-tip="ver-ocp418">
+      <rect x="15" y="124" width="90" height="24" rx="5" fill="var(--rose-dim)" stroke="var(--rose)" stroke-opacity=".15"/>
+      <text x="60" y="140" text-anchor="middle" fill="var(--rose)" font-weight="600" font-size="9">4.18 EUS</text>
+    </g>
+    <text x="210" y="140" text-anchor="middle" fill="var(--text)" font-size="8.5">418.94.x</text>
+    <text x="390" y="140" text-anchor="middle" fill="var(--text)" font-size="8.5">1.31.x</text>
+    <text x="570" y="140" text-anchor="middle" fill="var(--text)" font-size="8.5">1.31</text>
+    <text x="740" y="140" text-anchor="middle" fill="var(--text)" font-size="8.5">RHEL 9.4</text>
+
+    <!-- ===== MIDDLE: Lock-step visual ===== -->
+    <rect x="10" y="174" width="800" height="92" rx="12" fill="rgba(26,115,232,.015)" stroke="var(--blue)" stroke-opacity=".2" stroke-dasharray="6"/>
+    <text x="410" y="194" text-anchor="middle" fill="var(--blue)" font-weight="700" font-size="10">How It Works &mdash; One Core Platform Update, Coordinated by CVO</text>
+
+    <!-- OCP box -->
+    <g class="d-node" data-tip="ver-ocp-role">
+      <rect x="24" y="206" width="130" height="46" rx="8" fill="var(--rose-dim)" stroke="var(--rose)" stroke-opacity=".5"/>
+      <text x="89" y="226" text-anchor="middle" fill="var(--rose)" font-weight="700" font-size="10">OpenShift 4.x</text>
+      <text x="89" y="242" text-anchor="middle" fill="var(--text-dim)" font-size="7.5">CVO orchestrates</text>
+    </g>
+    <line x1="154" y1="229" x2="182" y2="229" stroke="var(--blue)" stroke-width="1.5" marker-end="url(#aVer)"/>
+
+    <!-- RHCOS box -->
+    <g class="d-node" data-tip="ver-rhcos-role">
+      <rect x="182" y="206" width="130" height="46" rx="8" fill="var(--amber-dim)" stroke="var(--amber)" stroke-opacity=".5"/>
+      <text x="247" y="226" text-anchor="middle" fill="var(--amber)" font-weight="700" font-size="10">RHCOS</text>
+      <text x="247" y="242" text-anchor="middle" fill="var(--text-dim)" font-size="7.5">MCO applies OS update</text>
+    </g>
+    <line x1="312" y1="229" x2="340" y2="229" stroke="var(--blue)" stroke-width="1.5" marker-end="url(#aVer)"/>
+
+    <!-- CRI-O box -->
+    <g class="d-node" data-tip="ver-crio-role">
+      <rect x="340" y="206" width="130" height="46" rx="8" fill="var(--green-dim)" stroke="var(--green)" stroke-opacity=".5"/>
+      <text x="405" y="226" text-anchor="middle" fill="var(--green)" font-weight="700" font-size="10">CRI-O</text>
+      <text x="405" y="242" text-anchor="middle" fill="var(--text-dim)" font-size="7.5">Bundled in RHCOS</text>
+    </g>
+    <line x1="470" y1="229" x2="498" y2="229" stroke="var(--blue)" stroke-width="1.5" marker-end="url(#aVer)"/>
+
+    <!-- Kubernetes box -->
+    <g class="d-node" data-tip="ver-k8s-role">
+      <rect x="498" y="206" width="130" height="46" rx="8" fill="var(--blue-dim)" stroke="var(--blue)" stroke-opacity=".5"/>
+      <text x="563" y="226" text-anchor="middle" fill="var(--blue)" font-weight="700" font-size="10">Kubernetes</text>
+      <text x="563" y="242" text-anchor="middle" fill="var(--text-dim)" font-size="7.5">API/kubelet version</text>
+    </g>
+    <line x1="628" y1="229" x2="656" y2="229" stroke="var(--blue)" stroke-width="1.5" marker-end="url(#aVer)"/>
+
+    <!-- Kernel box -->
+    <g class="d-node" data-tip="ver-kernel-role">
+      <rect x="656" y="206" width="140" height="46" rx="8" fill="var(--purple-dim)" stroke="var(--purple)" stroke-opacity=".5"/>
+      <text x="726" y="226" text-anchor="middle" fill="var(--purple)" font-weight="700" font-size="10">RHCOS Base</text>
+      <text x="726" y="242" text-anchor="middle" fill="var(--text-dim)" font-size="7.5">RHEL packages + kernel</text>
+    </g>
+
+    <!-- ===== BOTTOM: Key rules ===== -->
+    <rect x="10" y="278" width="800" height="42" rx="10" fill="var(--bg-surface)" stroke="var(--border)"/>
+    <text x="22" y="296" fill="var(--text-bright)" font-weight="700" font-size="9">Key Rules:</text>
+    <text x="22" y="312" fill="var(--text-muted)" font-size="8">&#8226; CRI-O major.minor matches Kubernetes major.minor (for example, 1.35 in OCP 4.22)</text>
+    <text x="410" y="296" fill="var(--text-muted)" font-size="8">&#8226; Since 4.19, RHCOS versions follow RHEL (e.g. 9.8.x); builds change per z-stream</text>
+    <text x="410" y="312" fill="var(--text-muted)" font-size="8">&#8226; Layered Operators (GitOps, ACM, ODF...) have separate update lifecycles</text>
+  </svg>
+</div>
+
+<p>Check the mapping on a live cluster:</p>
+<pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><span class="kw">oc</span> version
+<span class="cmt"># Client Version: 4.22.23        (output trimmed)</span>
+<span class="cmt"># Server Version: 4.22.23        &larr; OpenShift release</span>
+<span class="cmt"># Kubernetes Version: v1.35.9    &larr; Kubernetes inside that release</span>
+
+<span class="kw">oc</span> get clusterversion
+<span class="cmt"># NAME      VERSION   AVAILABLE   PROGRESSING   SINCE   STATUS</span>
+<span class="cmt"># version   4.22.23   True        False         3d      Cluster version is 4.22.23</span></pre>
+<p>Version numbers read <code>4.&lt;minor&gt;.&lt;z&gt;</code>. A new <strong>minor</strong> release (4.21 &rarr; 4.22) brings new features and a new Kubernetes minor. A <strong>z-stream</strong> release (4.22.22 &rarr; 4.22.23) carries fixes only.</p>
+
+<h2>RHCOS &mdash; Red Hat Enterprise Linux CoreOS</h2>
+<p>RHCOS is the operating system on every OpenShift node. It is built from RHEL packages, ships with CRI-O and the kubelet, and is <strong>image-based</strong>: an update swaps in a new, tested OS image instead of patching packages one by one.</p>
+<ul>
+  <li><strong>Required on every node</strong> &mdash; Since 4.19, control plane and compute nodes must run RHCOS. RHEL compute nodes are no longer supported.</li>
+  <li><strong>Versioned with the cluster</strong> &mdash; Each OCP release includes its RHCOS image (RHEL 9.8 packages in 4.22). RHCOS 10.2 is a Technology Preview in 4.22.</li>
+  <li><strong>Configured declaratively</strong> &mdash; Kernel arguments, files, systemd units, registries, and SSH keys are set with a <code>MachineConfig</code>. The Machine Config Operator (MCO) rolls it out node by node, draining and rebooting when needed.</li>
+  <li><strong>Rollback-capable</strong> &mdash; Updates are transactional; the previous OS image stays on disk if a node needs to roll back.</li>
+</ul>
+<div class="callout">
+  <strong>Rule of thumb:</strong> don&rsquo;t SSH in to edit files or install packages by hand. Manual edits to MCO-managed files can mark the node <code>Degraded</code>, and the next update may overwrite them. Use a MachineConfig instead; see <span class="xlink" onclick="navigate('day2')">Day-2 Operations</span>.
+</div>
 
 <h2>OpenShift Product Editions</h2>
-<p>Red Hat offers <strong>four self-managed editions</strong> that build upon each other. The diagram describes subscription entitlement, not what is automatically deployed: layered capabilities still require their Operators and custom resources to be installed and configured.</p>
-
+<p>Red Hat sells <strong>four self-managed editions</strong>. Each includes everything in the edition to its left. An edition is an <strong>entitlement</strong>: it lets you install and get support for a capability, but the Operator still has to be installed and configured.</p>
 <div class="diagram-box">
   <div class="diagram-title">Red Hat OpenShift Editions &mdash; Feature Entitlements</div>
   <svg width="820" height="318" viewBox="0 0 820 318" fill="none" xmlns="http://www.w3.org/2000/svg" style="font-family:'DM Sans',system-ui,sans-serif">
     <!-- Label column header -->
-    <text x="12" y="18" fill="var(--text-dim)" font-size="8" font-weight="600" letter-spacing=".04em">* Example entitlements &mdash; verify with Red Hat for current details</text>
+    <text x="12" y="18" fill="var(--text-dim)" font-size="8" font-weight="600" letter-spacing=".04em">Per Red Hat self-managed subscription guide (Dec 2026) &mdash; &#185; OVE/OKE: GitOps for VM use cases only</text>
 
     <!-- Edition column headers (right side) -->
     <g class="d-node" data-tip="ed-ove">
@@ -1138,7 +1247,7 @@ html.dark code { color:#5b9cf5; }
 
     <!-- Row: Pipelines / Serverless / Service Mesh / GitOps -->
     <rect x="12" y="148" width="796" height="22" rx="4" fill="var(--bg-surface)" stroke="none"/>
-    <text x="22" y="163" fill="var(--text)" font-size="8.5" font-weight="500">Pipelines / Serverless / Service Mesh / GitOps</text>
+    <text x="22" y="163" fill="var(--text)" font-size="8.5" font-weight="500">Pipelines / Serverless / Service Mesh / GitOps&#185;</text>
     <text x="412" y="163" text-anchor="middle" fill="var(--red)" font-weight="700" font-size="10">&#10007;</text>
     <text x="525" y="163" text-anchor="middle" fill="var(--red)" font-weight="700" font-size="10">&#10007;</text>
     <text x="638" y="163" text-anchor="middle" fill="var(--green)" font-weight="700" font-size="10">&#10003;</text>
@@ -1153,7 +1262,7 @@ html.dark code { color:#5b9cf5; }
 
     <!-- Row: ACS -->
     <rect x="12" y="192" width="796" height="22" rx="4" fill="var(--bg-surface)" stroke="none"/>
-    <text x="22" y="207" fill="var(--text)" font-size="8.5" font-weight="500">ACS (Advanced Cluster Security) / Quay</text>
+    <text x="22" y="207" fill="var(--text)" font-size="8.5" font-weight="500">ACS / Quay / ODF Essentials</text>
     <text x="412" y="207" text-anchor="middle" fill="var(--red)" font-weight="700" font-size="10">&#10007;</text>
     <text x="525" y="207" text-anchor="middle" fill="var(--red)" font-weight="700" font-size="10">&#10007;</text>
     <text x="638" y="207" text-anchor="middle" fill="var(--red)" font-weight="700" font-size="10">&#10007;</text>
@@ -1168,7 +1277,7 @@ html.dark code { color:#5b9cf5; }
     <text x="638" y="259" text-anchor="middle" fill="var(--green)" font-weight="700" font-size="10">&#10003;</text>
     <text x="751" y="259" text-anchor="middle" fill="var(--green)" font-weight="700" font-size="10">&#10003;</text>
 
-    <text x="22" y="281" fill="var(--text)" font-size="8.5" font-weight="500">Bare-metal node (socket-pair)</text>
+    <text x="22" y="281" fill="var(--text)" font-size="8.5" font-weight="500">Bare-metal node (1 physical server)</text>
     <text x="412" y="281" text-anchor="middle" fill="var(--green)" font-weight="700" font-size="10">&#10003;</text>
     <text x="525" y="281" text-anchor="middle" fill="var(--green)" font-weight="700" font-size="10">&#10003;</text>
     <text x="638" y="281" text-anchor="middle" fill="var(--green)" font-weight="700" font-size="10">&#10003;</text>
@@ -1184,30 +1293,59 @@ html.dark code { color:#5b9cf5; }
   </svg>
 </div>
 
-<h2>Support Tiers</h2>
+<table>
+  <thead><tr><th>Edition</th><th>Pick it when&hellip;</th><th>Example customer</th></tr></thead>
+  <tbody>
+    <tr><td><strong>OVE</strong> &mdash; Virtualization Engine</td><td>You only need VMs</td><td>Leaving VMware with 300 Windows and Linux VMs and no container plans yet. Licensed per bare-metal server; RHEL guest subscriptions are bought separately.</td></tr>
+    <tr><td><strong>OKE</strong> &mdash; Kubernetes Engine</td><td>You want supported Kubernetes and bring your own developer tooling</td><td>A team that already runs its own CI and deployment tools and needs a supported cluster, RHCOS, and the console</td></tr>
+    <tr><td><strong>OCP</strong> &mdash; Container Platform</td><td>You want the full application platform</td><td>Development teams that want supported Pipelines, GitOps, Serverless, and Service Mesh</td></tr>
+    <tr><td><strong>OPP</strong> &mdash; Platform Plus</td><td>You run many clusters and need central control</td><td>A bank with 15 clusters across two data centers and AWS: ACM for fleet management, ACS for security policy, Quay as the central registry</td></tr>
+  </tbody>
+</table>
+<p>Prefer not to run clusters yourself? Managed services run the same platform for you: Red Hat OpenShift Service on AWS (ROSA), Azure Red Hat OpenShift (ARO), and OpenShift Dedicated. <strong>OKD</strong> is the free community distribution that OpenShift is built from; it has no Red Hat support.</p>
+
+<h2>Support Tiers &amp; Lifecycle</h2>
 <table>
   <thead><tr><th>Feature</th><th>Standard</th><th>Premium</th></tr></thead>
   <tbody>
-    <tr><td><strong>Support Hours</strong></td><td>8&times;5 (business hours)</td><td>24&times;7</td></tr>
-    <tr><td><strong>Sev 1/2 Response</strong></td><td>Business hours only</td><td>Around the clock</td></tr>
-    <tr><td><strong>EUS (Extended Update Support)</strong></td><td>Optional add-on</td><td>Included</td></tr>
+    <tr><td><strong>Support hours</strong></td><td>8&times;5 (business hours)</td><td>24&times;7</td></tr>
+    <tr><td><strong>Severity 1 and 2 cases</strong></td><td>Worked during business hours</td><td>Worked around the clock</td></tr>
+    <tr><td><strong>EUS Term 1</strong></td><td>Optional add-on</td><td>Included</td></tr>
+    <tr><td><strong>Typical fit</strong></td><td>Development, test, and lab clusters</td><td>Production clusters that need a fix at 3&nbsp;a.m.</td></tr>
   </tbody>
 </table>
+
+<p>Each OpenShift 4 minor release moves through these phases. Dates for OCP 4.22 come from the Red Hat product life cycle table:</p>
+<table>
+  <thead><tr><th>Phase</th><th>Length</th><th>OCP 4.22 (GA 9 Jun 2026)</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Full support</strong></td><td>6 months after GA, or 90 days after the next minor release, whichever is later</td><td>Until 31 Dec 2026</td></tr>
+    <tr><td><strong>Maintenance support</strong></td><td>Until 18 months after GA</td><td>Until 31 Dec 2027</td></tr>
+    <tr><td><strong>EUS Term 1</strong> (even minors only)</td><td>+6 months: 24 months in total</td><td>Until 30 Jun 2028</td></tr>
+    <tr><td><strong>Additional EUS Term 2</strong> (add-on)</td><td>+12 months: 36 months in total</td><td>Until 30 Jun 2029</td></tr>
+  </tbody>
+</table>
+<p>Odd-numbered releases get no EUS. For example, maintenance for 4.21 ends on 3 Aug 2027. To move between EUS releases with fewer worker reboots, see Control Plane Only updates in <span class="xlink" onclick="navigate('day2')">Day-2 Operations</span>. OpenShift 5 uses a different model: 12 months of full support plus 12 months of maintenance, with an optional Extended Life Cycle add-on for selected releases.</p>
+
 <div class="callout">
-  <strong>Infra node subscription:</strong> Nodes labeled <code>node-role.kubernetes.io/infra</code> running <em>only</em> platform workloads (router, registry, monitoring) do not count toward subscription. However, on large bare-metal servers it is common to co-locate infra and app workloads on the same worker nodes &mdash; in that case the node <strong>does count</strong> toward subscription since it also runs application containers.
+  <strong>What needs a subscription:</strong> Subscriptions count the cores (core-pair: 2 physical cores or 4 vCPUs) or bare-metal servers that run <strong>your applications</strong>. Control plane nodes, and infra nodes running only platform services (router, registry, monitoring, and certain add-ons such as ODF, Quay, and ACM), do not count. <strong>Example:</strong> 3 control plane + 3 infra + 4 worker VMs with 16 vCPUs each &rarr; only the workers count: 64 vCPUs = <strong>16 core-pairs</strong>. If you co-locate infra and app workloads on the same nodes, those nodes count in full.
 </div>
 
 <h2>Installation Methods</h2>
+<p>OpenShift offers four ways to install a cluster:</p>
 <div class="card-grid">
-  <div class="card-sm"><div class="card-icon">&#9729;</div><div class="card-title">IPI (Installer-Provisioned)</div><div class="card-desc">Fully automated: provisions infrastructure + deploys cluster. Best for cloud (AWS, Azure, GCP, vSphere).</div></div>
-  <div class="card-sm"><div class="card-icon">&#9881;</div><div class="card-title">UPI (User-Provisioned)</div><div class="card-desc">You provision infrastructure, installer deploys cluster. For on-prem and custom requirements.</div></div>
-  <div class="card-sm"><div class="card-icon">&#9889;</div><div class="card-title">Assisted Installer</div><div class="card-desc">Web-based wizard with agent on bare-metal. Ideal for bare-metal and edge deployments.</div></div>
-  <div class="card-sm"><div class="card-icon">&#9898;</div><div class="card-title">SNO (Single Node)</div><div class="card-desc">All-in-one: control plane + worker on a single node. For edge, lab, and dev environments.</div></div>
+  <div class="card-sm"><div class="card-icon">&#9889;</div><div class="card-title">Assisted Installer</div><div class="card-desc">Web wizard on the Red Hat Hybrid Cloud Console. Boot hosts from a discovery ISO; it validates them, then installs. Easiest option for connected sites.</div></div>
+  <div class="card-sm"><div class="card-icon">&#9898;</div><div class="card-title">Agent-based Installer</div><div class="card-desc">Same validations as Assisted, but you build the bootable ISO locally with <code>openshift-install agent create image</code>. Built for disconnected sites.</div></div>
+  <div class="card-sm"><div class="card-icon">&#9729;</div><div class="card-title">IPI (Installer-Provisioned)</div><div class="card-desc">The installer creates the infrastructure and the cluster. AWS, Azure, Google Cloud, vSphere, and bare metal (through each host&rsquo;s BMC).</div></div>
+  <div class="card-sm"><div class="card-icon">&#9881;</div><div class="card-title">UPI (User-Provisioned)</div><div class="card-desc">You prepare machines, load balancers, and DNS; the installer generates the configs. Maximum control.</div></div>
 </div>
+<pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><span class="cmt"># IPI example: answer the prompts (platform, base domain, pull secret), then install</span>
+<span class="kw">openshift-install</span> create install-config --dir mycluster
+<span class="kw">openshift-install</span> create cluster --dir mycluster</pre>
+<p>The method is separate from the cluster <strong>shape</strong> (topology): standard (3 control plane + workers), compact 3-node, single-node (SNO) for edge and labs, two-node with an arbiter or with fencing, and hosted control planes. See <span class="xlink" onclick="navigate('installation')">Installation &amp; Bootstrap</span> for per-platform steps and the bootstrap process.</p>
 
 <h2>OpenShift Virtualization</h2>
-<p><strong>OpenShift Virtualization</strong> lets you run traditional <strong>virtual machines alongside containers</strong> on the same cluster. Based on the <strong>KubeVirt</strong> project, it wraps QEMU/KVM in Kubernetes-native CRDs.</p>
-
+<p><strong>OpenShift Virtualization</strong> runs <strong>virtual machines next to containers</strong> on the same cluster. It is based on the upstream <strong>KubeVirt</strong> project: each VM is a Kubernetes object, and QEMU/KVM runs inside a pod.</p>
 <div class="diagram-box">
   <div class="diagram-title">OpenShift Virtualization &mdash; VMs as First-Class Citizens on Kubernetes</div>
   <svg width="820" height="250" viewBox="0 0 820 250" fill="none" xmlns="http://www.w3.org/2000/svg" style="font-family:'DM Sans',system-ui,sans-serif">
@@ -1263,11 +1401,25 @@ html.dark code { color:#5b9cf5; }
     </g>
   </svg>
 </div>
+<pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><span class="kw">oc</span> get vm -n demo
+<span class="cmt"># NAME    AGE   STATUS    READY</span>
+<span class="cmt"># rhel9   5m    Running   True</span>
+
+<span class="kw">virtctl</span> console rhel9 -n demo    <span class="cmt"># serial console into the VM</span></pre>
 
 <div class="callout">
-  <strong>When to use OpenShift Virtualization:</strong> Legacy apps that can't be containerized, Windows workloads (Windows Server 2019/2022 supported), gradual VMware migration (MTV &mdash; Migration Toolkit for Virtualization imports VMs from vSphere), or running VMs and containers side-by-side during modernization.
+  <strong>When to use it:</strong> apps that can&rsquo;t be containerized yet, Windows Server workloads, moving off VMware (the Migration Toolkit for Virtualization imports VMs from vSphere), or running VMs and containers side by side during modernization.
 </div>
 <p>See the <span class="xlink" onclick="navigate('virt')">OpenShift Virtualization</span> section for the full KubeVirt architecture, VirtualMachine/DataVolume YAML, live migration mechanics, and MTV migration details.</p>
+
+<h2>Where to Go Next</h2>
+<ul>
+  <li><span class="xlink" onclick="navigate('nodes')">Nodes &amp; Node Types</span> &mdash; what runs on control plane, worker, and infra nodes</li>
+  <li><span class="xlink" onclick="navigate('namespaces')">Namespaces &amp; Projects</span> &mdash; how teams share a cluster</li>
+  <li><span class="xlink" onclick="navigate('networking')">Networking &amp; Routes</span> &mdash; Services, Routes, and the router</li>
+  <li><span class="xlink" onclick="navigate('security')">Security &amp; SCC</span> &mdash; why your container runs as UID 1000680000</li>
+  <li><span class="xlink" onclick="navigate('operators')">Operators &amp; OLM</span> &mdash; how the platform and add-ons manage themselves</li>
+</ul>
 
 <button class="mark-read" onclick="markRead(this,0)">&#10003; Mark section as read</button>
 </div>
@@ -1278,7 +1430,7 @@ html.dark code { color:#5b9cf5; }
 <p class="page-subtitle">Understanding the physical and logical building blocks of an OpenShift cluster.</p>
 
 <h2>What is a Node?</h2>
-<p>A <strong>node</strong> is a physical or virtual machine that participates in the cluster. Every Linux node runs kubelet, CRI-O, and cluster networking components. RHCOS nodes also run the Machine Config Daemon; supported RHEL compute nodes use a separate operating-system management workflow.</p>
+<p>A <strong>node</strong> is a physical or virtual machine that participates in the cluster. Every Linux node runs kubelet, CRI-O, and cluster networking components. Since OCP 4.19 every node runs RHCOS, so every node also runs the Machine Config Daemon.</p>
 <ul>
   <li><strong>kubelet</strong> &mdash; agent ensuring containers run in pods</li>
   <li><strong>CRI-O</strong> &mdash; lightweight OCI-compliant container runtime</li>
@@ -1323,7 +1475,7 @@ html.dark code { color:#5b9cf5; }
       <text x="225" y="204" fill="var(--text)" font-size="9.5">Application pods (user workloads)</text>
       <text x="225" y="219" fill="var(--text)" font-size="9.5">DaemonSets (node-exporter, fluentd)</text>
       <text x="225" y="234" fill="var(--text)" font-size="9.5">Managed by MachineSet / Autoscaler</text>
-      <text x="225" y="253" fill="var(--text-muted)" font-size="8">OS: RHCOS or supported RHEL | Schedulable</text>
+      <text x="225" y="253" fill="var(--text-muted)" font-size="8">OS: RHCOS | Schedulable</text>
     </g>
     <!-- Every node runs -->
     <g class="d-node" data-tip="node-shared">
@@ -1349,7 +1501,7 @@ html.dark code { color:#5b9cf5; }
   <thead><tr><th>Property</th><th>Control Plane</th><th>Infrastructure</th><th>Worker</th></tr></thead>
   <tbody>
     <tr><td><strong>Purpose</strong></td><td>Cluster brain &mdash; runs API Server, etcd, Controller Manager, Scheduler. Manages all cluster state and decisions.</td><td>Platform services &mdash; runs Ingress Controller (HAProxy), Registry, Prometheus, Alertmanager, Logging. Keeps platform workloads off worker nodes.</td><td>Application workloads &mdash; runs user pods, deployments, jobs. Where your actual business applications run.</td></tr>
-    <tr><td>OS</td><td>RHCOS only</td><td>Usually RHCOS; supported RHEL is possible for eligible compute nodes</td><td>RHCOS or supported RHEL on eligible user-provisioned compute nodes</td></tr>
+    <tr><td>OS</td><td>RHCOS only</td><td>RHCOS only</td><td>RHCOS only (RHEL compute nodes removed in 4.19)</td></tr>
     <tr><td>Schedulable</td><td>No (default)</td><td>Yes (restricted by taints)</td><td>Yes</td></tr>
     <tr><td>Min Count</td><td>3 (HA) / 1 (SNO)</td><td>2-3 recommended</td><td>2+ (prod)</td></tr>
     <tr><td>Subscription</td><td>Included</td><td>Free if only platform workloads</td><td>Charged</td></tr>
@@ -1578,7 +1730,7 @@ html.dark code { color:#5b9cf5; }
 </ul>
 
 <h3>Machine Config Daemon (MCD)</h3>
-<p>The <strong>MCD</strong> is the node-level agent of the Machine Config Operator (MCO). It runs on RHCOS nodes and handles supported OS-level configuration delivery. RHEL compute nodes are maintained outside this RHCOS/MCO lifecycle.</p>
+<p>The <strong>MCD</strong> is the node-level agent of the Machine Config Operator (MCO). It runs on every node (all nodes are RHCOS since 4.19) and applies OS-level configuration delivered as MachineConfigs.</p>
 <ul>
   <li><strong>Watches rendered MachineConfig</strong> &mdash; Each MachineConfigPool (master, worker, infra) has a rendered config. MCD compares current node config with the target</li>
   <li><strong>Delivers configuration</strong> &mdash; Writes files (e.g., chrony.conf, registries.conf), enables/disables systemd units, sets kernel arguments, manages SSH authorized keys</li>
@@ -9486,15 +9638,15 @@ const T = {
   // High-Level Deployment Architecture
   'hl-api-lb':{t:'API Load Balancer',b:'External load balancer fronting the Kubernetes API (port 6443). All cluster management traffic flows here: oc/kubectl CLI, web console, CI/CD tools, and node-to-API communication. DNS record api.<cluster>.<domain> resolves to this VIP. Must be L4 TCP passthrough (not HTTP termination). Pool members: all 3 master nodes.'},
   'hl-apps-lb':{t:'Apps (Ingress) Load Balancer',b:'External load balancer fronting application Routes (ports 443/80). DNS wildcard *.apps.<cluster>.<domain> resolves to this VIP. Routes traffic to Ingress Controller (HAProxy) pods running on infra/worker nodes. Must be L4 TCP passthrough to preserve TLS for edge/passthrough/re-encrypt routes. Pool members: infra nodes (or all workers if no infra nodes).'},
-  'hl-master':{t:'Master Node (Control Plane)',b:'Runs RHCOS with API Server (:6443), etcd (:2379), Controller Manager, Scheduler, and OAuth Server. Always deploy 3 for HA (etcd quorum requires 2/3). Connected to Machine Network only — no application traffic. Non-schedulable by default (NoSchedule taint). Managed by control-plane MachineSet.'},
+  'hl-master':{t:'Master Node (Control Plane)',b:'Runs RHCOS with API Server (:6443), etcd (:2379), Controller Manager, Scheduler, and OAuth Server. Standard HA clusters use 3 (etcd quorum requires 2 of 3). Connected to Machine Network only — no application traffic. Non-schedulable by default (NoSchedule taint). On supported platforms, managed by a ControlPlaneMachineSet.'},
   'hl-worker-infra':{t:'Worker + Infra (Co-located)',b:'On large bare-metal servers, infra workloads (Ingress Controller/HAProxy, Registry, Prometheus, Alertmanager) run on the same physical nodes as application workloads. Since the node also runs app containers, it counts toward OpenShift subscription. This is common when servers have high core counts and separating infra onto dedicated nodes would waste capacity.'},
   'hl-worker':{t:'Worker Node',b:'Runs application workloads (pods, deployments). Connected to Machine Network (node communication) and dedicated Storage Network (FC/iSCSI for persistent volumes). Scale horizontally via MachineSets. Can be bare-metal, VM, or cloud instance.'},
 
   // OpenShift Editions
-  'ed-ove':{t:'OVE — OpenShift Virtualization Engine',b:'VM-only edition of OpenShift. Licensed exclusively for running virtual machines via KubeVirt/QEMU/KVM — containers are not entitled. Includes Migration Toolkit for Virtualization (MTV) to migrate from VMware. Bare-metal node subscription only (no core-pair). Upgrade path: switch to OKE/OCP/OPP to add container workloads later.'},
-  'ed-oke':{t:'OKE — OpenShift Kubernetes Engine',b:'Foundational enterprise Kubernetes edition with RHCOS, CRI-O, OVN-Kubernetes, the web console, and platform monitoring. It does not include entitlement to several application-platform Operators such as Pipelines, Serverless, Service Mesh, and GitOps. Verify the current subscription guide for exact entitlements.'},
+  'ed-ove':{t:'OVE — OpenShift Virtualization Engine',b:'VM-only edition. Entitles you to run virtual machines (KubeVirt/QEMU/KVM) and the infrastructure containers needed to operate them, but not your own containerized applications. Includes Migration Toolkit for Virtualization (MTV). Bare-metal node subscriptions only (no core-pair). RHEL guest VM subscriptions are not included. Move to OKE/OCP/OPP to run container applications.'},
+  'ed-oke':{t:'OKE — OpenShift Kubernetes Engine',b:'Enterprise Kubernetes edition: everything in OVE plus container applications, the OpenShift console, and RHEL guest VM entitlement. It does not include Pipelines, Serverless, or Service Mesh, and includes OpenShift GitOps only for VM use cases. Verify the current subscription guide for exact entitlements.'},
   'ed-ocp':{t:'OCP — OpenShift Container Platform',b:'Application-platform edition that adds entitlement to supported developer and delivery capabilities such as OpenShift Pipelines, GitOps, Serverless, and Service Mesh. These are layered Operators with separate installation and lifecycle steps; entitlement does not mean they are deployed by default.'},
-  'ed-opp':{t:'OPP — OpenShift Platform Plus',b:'Top-tier edition. Everything in OCP plus: Advanced Cluster Management (ACM) for multi-cluster governance, Advanced Cluster Security (ACS/StackRox) for vulnerability scanning and compliance, Red Hat Quay private registry, and Zero Trust workload identity. For organizations needing centralized multi-cluster security and management.'},
+  'ed-opp':{t:'OPP — OpenShift Platform Plus',b:'Top-tier edition. Everything in OCP plus: Advanced Cluster Management (ACM) for multi-cluster governance, Advanced Cluster Security (ACS/StackRox) for vulnerability scanning and compliance, Red Hat Quay private registry, OpenShift Data Foundation Essentials, and Zero Trust Workload Identity Manager. For organizations needing centralized multi-cluster security and management.'},
 
   'arch-cp':{t:'Control Plane',b:'Three master nodes running RHCOS. Hosts API Server (REST gateway), etcd (distributed key-value store), Controller Manager (reconciliation loops), Scheduler (pod placement), OAuth Server (authentication), and ~30 Cluster Operators.'},
   'arch-api':{t:'API Server',b:'Central REST API gateway on port 6443. All cluster operations go through it — kubectl, oc, console, controllers, kubelet. Authenticates via OAuth tokens, X.509 certs, or service account tokens.'},
@@ -9503,38 +9655,38 @@ const T = {
   'arch-sched':{t:'Scheduler',b:'Assigns pending pods to nodes based on resource requests, taints/tolerations, node affinity, pod affinity/anti-affinity, and topology spread constraints.'},
   'arch-oauth':{t:'OAuth / Console',b:'OAuth Server handles user authentication via identity providers such as LDAP, OpenID Connect, GitHub, and HTPasswd. The RBAC-aware web console uses unified perspectives by default in OCP 4.19 and later.'},
   'arch-operators':{t:'Cluster Operators',b:'Built-in Cluster Operators manage core platform components. The CVO coordinates these Operators during a platform update. Layered OLM Operators are installed and upgraded through their own subscriptions and compatibility policies.'},
-  'arch-worker':{t:'Worker Nodes',b:'Compute nodes run application workloads and core node services such as kubelet, CRI-O, OVN-Kubernetes, and CSI plugins. Machine API management and automatic scaling depend on the installation platform; eligible user-provisioned workers can use supported RHEL instead of RHCOS.'},
-  'arch-crio':{t:'CRI-O',b:'Lightweight OCI-compliant container runtime replacing Docker. Implements Kubernetes Container Runtime Interface (CRI). CRI-O version tracks the Kubernetes version in each OCP release.'},
+  'arch-worker':{t:'Worker Nodes',b:'Compute nodes run application workloads and node services such as kubelet, CRI-O, OVN-Kubernetes, and CSI plugins. In OCP 4.19 and later every compute node runs RHCOS; RHEL compute nodes are no longer supported. Machine API management and automatic scaling depend on the installation platform.'},
+  'arch-crio':{t:'CRI-O',b:'Lightweight container runtime built for Kubernetes; implements the Container Runtime Interface (CRI). OpenShift 4 uses CRI-O on every node instead of Docker or containerd. Its major.minor version matches the Kubernetes version of each OCP release (CRI-O 1.35 in OCP 4.22).'},
   'arch-kubelet':{t:'kubelet',b:'Node agent ensuring containers run in pods. Watches API server for pod assignments, manages pod lifecycle, reports node status.'},
   'arch-ovn':{t:'OVN-Kubernetes',b:'Default CNI plugin since OCP 4.12. Provides pod networking (Geneve tunnels), service load balancing (replaces kube-proxy), NetworkPolicy enforcement via OVN ACLs.'},
   'arch-csip':{t:'CSI Plugins',b:'Container Storage Interface drivers for external storage integration. Node plugin (DaemonSet) handles mount/format on each node.'},
   'arch-apps':{t:'Application Pods',b:'User workloads: Deployments, StatefulSets, DaemonSets, Jobs, CronJobs. Each pod gets a unique IP from the pod CIDR.'},
-  'arch-platsvc':{t:'Platform Services',b:'Core services include the HAProxy router, image registry Operator, platform Prometheus and Alertmanager, web console, and CoreDNS. Registry storage and production monitoring persistence still require environment-specific configuration.'},
+  'arch-platsvc':{t:'Platform Services',b:'Platform services that run on worker (or infra) nodes: the HAProxy-based router, the internal image registry, platform Prometheus and Alertmanager, and S2I build pods. Registry storage and production monitoring persistence still require environment-specific configuration.'},
   'arch-eco':{t:'Red Hat Ecosystem',b:'Optional products extending OpenShift: ACM (multi-cluster), ACS (security), ODF (storage), OpenShift Virtualization, OpenShift AI, Service Mesh.'},
   'arch-acm':{t:'ACM',b:'Hub-spoke model for managing multiple clusters. Cluster provisioning, governance policies, app delivery, observability.'},
   'arch-acs':{t:'ACS',b:'Full-lifecycle container security (StackRox). Build-time scanning, deploy-time admission control, runtime eBPF monitoring.'},
   'arch-odf':{t:'ODF',b:'Software-defined storage (Ceph + Rook + NooBaa). Block (RBD), file (CephFS), object (S3) from local disks.'},
-  'arch-virt':{t:'OpenShift Virtualization',b:'Run traditional VMs alongside containers on the same platform. Based on KubeVirt — wraps QEMU/KVM in Kubernetes CRDs (VirtualMachine, VirtualMachineInstance). Live migration, snapshots, hot-plug CPU/memory/disk. Use for legacy workloads that cannot be containerized, Windows VMs, or gradual migration from VMware. VMs consume the same storage (PVCs), networking (OVN), and security (RBAC/SCC) as pods. Managed via the OpenShift Virtualization Operator from OperatorHub.'},
+  'arch-virt':{t:'OpenShift Virtualization',b:'Run traditional VMs alongside containers on the same platform. Based on KubeVirt — wraps QEMU/KVM in Kubernetes CRDs (VirtualMachine, VirtualMachineInstance). Live migration, snapshots, hot-plug CPU/memory/disk. Use for legacy workloads that cannot be containerized, Windows VMs, or gradual migration from VMware. VMs consume the same storage (PVCs), networking (OVN), and security (RBAC/SCC) as pods. Installed through the OpenShift Virtualization Operator from the software catalog (formerly OperatorHub).'},
   'virt-vm':{t:'VirtualMachine (VM)',b:'Persistent VM definition CRD. Survives restarts and node reboots. Defines run strategy (Always, RerunOnFailure, Manual, Halted), template (CPU, memory, disks, interfaces), and data volume templates for disk provisioning. Like a Deployment is to Pods, a VM is to VMIs.'},
   'virt-vmi':{t:'VirtualMachineInstance (VMI)',b:'Represents a running VM. Analogous to a Pod for containers. Created by the VM controller. Contains runtime info: node placement, IP address, guest OS info (via qemu-guest-agent). Deleted when VM is stopped.'},
   'virt-pod':{t:'virt-launcher Pod',b:'Each running VM is wrapped in a virt-launcher pod. This pod runs the QEMU/KVM process. One pod = one VM. The pod is scheduled like any other pod — same scheduler, same node affinity, same resource requests. kubelet manages the pod lifecycle.'},
-  'virt-guest':{t:'Guest OS',b:'Full operating system running inside the VM with its own kernel. Supported: RHEL 7/8/9, CentOS Stream, Fedora, Windows Server 2019/2022, Windows 10/11, Ubuntu, SLES. Install qemu-guest-agent for IP reporting, graceful shutdown, and filesystem freeze for snapshots.'},
-  'virt-livemigrate':{t:'Live Migration',b:'Move a running VM from one node to another with zero downtime. The VM memory is copied incrementally while the VM keeps running. Used during node maintenance (drain), load balancing, and hardware upgrades. Requires shared storage (RWX PVC) or migration over network.'},
+  'virt-guest':{t:'Guest OS',b:'Full operating system running inside the VM with its own kernel. Certified guests include RHEL plus Windows Server and Windows desktop releases; check the Red Hat certified guest OS list for exact versions. Install qemu-guest-agent for IP reporting, graceful shutdown, and filesystem freeze for snapshots.'},
+  'virt-livemigrate':{t:'Live Migration',b:'Move a running VM to another node with only a brief pause at cutover. Memory is copied incrementally while the VM keeps running. Used during node maintenance (drain), rebalancing, and hardware upgrades. The VM disks must be on shared ReadWriteMany (RWX) storage.'},
   'virt-snapshot':{t:'VM Snapshots',b:'Point-in-time snapshot of VM state including disk contents. Uses VolumeSnapshot CRD underneath. Can restore VM to a previous state. Supports online snapshots if qemu-guest-agent is installed (filesystem freeze/thaw).'},
-  'virt-hotplug':{t:'Hot-plug CPU/Disk',b:'Add or remove CPU cores and disks to a running VM without restart. Hot-plug memory supported on some guest OS versions. Enables scaling VM resources dynamically based on workload demands.'},
+  'virt-hotplug':{t:'Hot-plug CPU/Disk',b:'Add vCPUs, memory, disks, or network interfaces to a running VM without a restart. CPU and memory changes trigger a live migration; memory can grow up to 4x the initial amount. Requires guest OS support; CPU hot-unplug is not supported on Windows guests.'},
   'virt-templates':{t:'VM Templates',b:'Pre-configured templates for common guest OS types (RHEL, Windows, Fedora). Include boot source (PVC with pre-installed OS), resource defaults, and cloud-init/sysprep configuration. Create VMs from templates via console or CLI in seconds.'},
   'virt-import':{t:'Import from VMware',b:'Migration Toolkit for Virtualization (MTV) imports VMs from VMware vSphere to OpenShift Virtualization. Converts VMDK disks to PVCs, maps networks, preserves VM configuration. Supports warm migration (pre-copy most data while VM is running, brief cutover).'},
   'virt-shared':{t:'Shared Infrastructure',b:'VMs use the same infrastructure as containers: OVN-Kubernetes for networking (pods and VMs can communicate directly), PersistentVolumeClaims for VM disks (same StorageClasses and CSI drivers), RBAC for access control, Prometheus for monitoring. One platform, one operational model.'},
-  'arch-rhcos':{t:'RHCOS',b:'Red Hat Enterprise Linux CoreOS is the controlled-immutable host OS required for bootstrap and control-plane machines and normally used for compute. The MCO applies supported declarative host configuration. Administrators still own capacity, health, change review, upgrade readiness, troubleshooting, and recovery.'},
+  'arch-rhcos':{t:'RHCOS',b:'Red Hat Enterprise Linux CoreOS is the image-based host OS required on every node in OCP 4.19 and later, control plane and compute alike. It is built from RHEL packages (RHEL 9.8 in OCP 4.22). The MCO applies supported declarative host configuration. Administrators still own capacity, health, change review, upgrade readiness, troubleshooting, and recovery.'},
   'arch-olm':{t:'OLM',b:'Manages layered Operator installation, upgrade channels, RBAC, and dependency resolution. Catalog availability, product entitlement, compatibility, and automatic-upgrade policy vary by Operator.'},
 
   // Version alignment
-  'ver-ocp422':{t:'OCP 4.22 — Guide Baseline',b:'This guide is verified against OCP 4.22 as of 11 July 2026. OCP 4.22 uses Kubernetes 1.35 with CRI-O 1.35, and RHCOS is based on RHEL 9.8. Exact RHCOS builds change with z-stream updates.'},
-  'ver-ocp420':{t:'OCP 4.20 EUS',b:'OCP 4.20 uses Kubernetes 1.33 with CRI-O 1.33 and an RHCOS base derived from RHEL 9.6. It is an EUS release and the source release used by the 4.20-to-4.22 Control Plane Only example.'},
-  'ver-ocp418':{t:'OCP 4.18',b:'Ships with Kubernetes 1.31, CRI-O 1.31, RHCOS 418.94.x, RHEL 9.4 kernel. EUS (Extended Update Support) release with longer support lifecycle.'},
+  'ver-ocp422':{t:'OCP 4.22 EUS — Guide Baseline',b:'This guide is verified against OCP 4.22 (GA 9 June 2026) as of 11 July 2026. OCP 4.22 uses Kubernetes 1.35 with CRI-O 1.35, and RHCOS uses RHEL 9.8 packages (RHCOS 10.2 is a Technology Preview). It is an EUS release. Exact RHCOS builds change with z-stream updates.'},
+  'ver-ocp420':{t:'OCP 4.20 EUS',b:'OCP 4.20 uses Kubernetes 1.33 with CRI-O 1.33. RHCOS uses RHEL 9.6 packages and RHEL-style version numbers (9.6.x). It is an EUS release and the source release used by the 4.20-to-4.22 Control Plane Only example.'},
+  'ver-ocp418':{t:'OCP 4.18 EUS',b:'Ships with Kubernetes 1.31, CRI-O 1.31, and RHCOS 418.94.x built from RHEL 9.4 packages. EUS (Extended Update Support) release. The last release that supported RHEL compute nodes and the last to use OCP-style RHCOS version numbers.'},
   'ver-ocp-role':{t:'OpenShift Core Platform',b:'The CVO orchestrates the core platform update from a release image and drives Cluster Operators toward the target payload. Layered OLM Operators have their own compatibility, subscription channels, and update decisions.'},
-  'ver-rhcos-role':{t:'RHCOS in an Update',b:'The MCO handles RHCOS updates by rendering MachineConfig and rolling it through each MachineConfigPool according to maxUnavailable. Supported RHEL compute nodes are maintained through their separate RHEL lifecycle.'},
-  'ver-crio-role':{t:'CRI-O Version Lock',b:'CRI-O major.minor always matches Kubernetes major.minor (e.g. CRI-O 1.30 = K8s 1.30). CRI-O is bundled inside RHCOS — not installed or upgraded separately. It implements the Kubernetes CRI (Container Runtime Interface) spec for that exact K8s version.'},
+  'ver-rhcos-role':{t:'RHCOS in an Update',b:'The MCO handles RHCOS updates by rendering MachineConfig and rolling it through each MachineConfigPool according to maxUnavailable. Every node in OCP 4.19 and later runs RHCOS, so the node OS always moves with the cluster.'},
+  'ver-crio-role':{t:'CRI-O Version Lock',b:'CRI-O major.minor always matches Kubernetes major.minor (e.g. CRI-O 1.35 = K8s 1.35 in OCP 4.22). CRI-O is bundled inside RHCOS — not installed or upgraded separately. It implements the Kubernetes CRI (Container Runtime Interface) spec for that exact K8s version.'},
   'ver-k8s-role':{t:'Kubernetes Version',b:'Each OCP release embeds and supports a specific Kubernetes minor version. OCP 4.22 uses Kubernetes 1.35. API server, kubelet, controller-manager, and scheduler versions are updated through the OpenShift release payload rather than independently.'},
   'ver-kernel-role':{t:'RHCOS RHEL Base',b:'RHCOS is composed primarily of RHEL packages and uses the RHEL kernel with backported security fixes and hardware enablement. OCP 4.22 RHCOS is based on RHEL 9.8; exact package and kernel builds change in z-stream updates.'},
 
@@ -9542,9 +9694,9 @@ const T = {
   'node-bootstrap':{t:'Bootstrap Node',b:'Temporary node used ONLY during installation. Bootstraps etcd and API server. Automatically removed after install completes.'},
   'node-control':{t:'Control Plane',b:'Runs API Server, etcd, Controller Manager, Scheduler, and OCP extensions. Must be RHCOS. Min 3 for HA. Not schedulable by default.'},
   'node-infra':{t:'Infrastructure Node',b:'Dedicated to platform services: Ingress Controller, Registry, Monitoring, Logging. Label with node-role.kubernetes.io/infra to avoid subscription charges.'},
-  'node-worker':{t:'Worker Node',b:'Runs all user application workloads. Managed by MachineSets for declarative scaling. Supports RHCOS and RHEL.'},
+  'node-worker':{t:'Worker Node',b:'Runs all user application workloads. Managed by MachineSets for declarative scaling. Runs RHCOS (RHEL compute nodes are not supported since OCP 4.19).'},
 
-  'node-shared':{t:'Core Node Services',b:'Linux nodes run kubelet, CRI-O, OVN-Kubernetes, and applicable CSI and monitoring DaemonSets. The Machine Config Daemon manages RHCOS nodes; supported RHEL compute nodes use a separate host-maintenance workflow.'},
+  'node-shared':{t:'Core Node Services',b:'Linux nodes run kubelet, CRI-O, OVN-Kubernetes, and applicable CSI and monitoring DaemonSets. The Machine Config Daemon manages the OS on every node (all RHCOS since OCP 4.19).'},
   'ni-pod-app':{t:'Application Pod',b:'User workload with a unique cluster IP from the pod CIDR (e.g., 10.128.2.15). Contains one or more containers sharing network namespace and volumes. Managed by controllers like Deployment, StatefulSet, DaemonSet.'},
   'ni-pod-ds':{t:'DaemonSet Pods',b:'Pods that run on every node (or a subset). Common DaemonSets: node-exporter (Prometheus metrics on port 9100), Vector/Fluentd (log collection from /var/log/containers/), OVN-Kubernetes (networking), CSI node plugin (storage).'},
   'ni-pod-csi':{t:'CSI Node Plugin',b:'DaemonSet component of each CSI driver. Handles NodeStageVolume (format device + mount to staging path) and NodePublishVolume (bind-mount into pod). Contains the CSI driver container + driver-registrar sidecar that registers with kubelet.'},
@@ -9976,7 +10128,7 @@ const T = {
   'upg-channel':{t:'Update Channel',b:'Channels expose recommended update targets for a release stream: stable, fast, candidate, and EUS where applicable. EUS applies to selected even-numbered OCP releases; always use targets presented by the cluster update graph.'},
   'upg-cvo':{t:'CVO Pulls Release',b:'The Cluster Version Operator retrieves the selected OCP release payload and reconciles the core Cluster Operators. Layered OLM Operators are not part of that payload and require separate compatibility and update review.'},
   'upg-co':{t:'Update Operators',b:'Each Cluster Operator updated to target version. If an operator reports degraded, upgrade pauses.'},
-  'upg-mco':{t:'MCO Rolls RHCOS Nodes',b:'The Machine Config Operator coordinates cordon, drain, apply, reboot, and uncordon for RHCOS nodes. Concurrency follows each MachineConfigPool maxUnavailable setting; supported RHEL compute nodes have a separate maintenance process.'},
+  'upg-mco':{t:'MCO Rolls RHCOS Nodes',b:'The Machine Config Operator coordinates cordon, drain, apply, reboot, and uncordon for RHCOS nodes. Concurrency follows each MachineConfigPool maxUnavailable setting.'},
   'upg-done':{t:'Upgrade Complete',b:'All operators report Available=True, Degraded=False. ClusterVersion shows new version.'},
   'mco-cordon':{t:'Cordon',b:'Node marked SchedulingDisabled. No new pods placed. Existing pods continue.'},
   'mco-drain':{t:'Drain',b:'Evicts all non-DaemonSet pods. Respects PodDisruptionBudgets. Pods rescheduled to other nodes.'},
