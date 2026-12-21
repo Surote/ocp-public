@@ -1723,11 +1723,12 @@ html.dark code { color:#5b9cf5; }
 <p><strong>CoreDNS</strong> is the cluster DNS server providing service discovery. Every pod is configured to use CoreDNS for name resolution.</p>
 <ul>
   <li><strong>Service discovery</strong> &mdash; Resolves <code>&lt;service&gt;.&lt;namespace&gt;.svc.cluster.local</code> to the Service ClusterIP</li>
-  <li><strong>Headless Services</strong> &mdash; For Services with <code>clusterIP: None</code>, CoreDNS returns individual pod IPs (A records for StatefulSet pods: <code>pod-0.svc.ns.svc.cluster.local</code>)</li>
+  <li><strong>Headless Services</strong> &mdash; For Services with <code>clusterIP: None</code>, CoreDNS returns individual pod IPs (StatefulSet pods also get their own name: <code>&lt;pod&gt;.&lt;svc&gt;.&lt;ns&gt;.svc.cluster.local</code>)</li>
   <li><strong>External DNS</strong> &mdash; Forwards queries for non-cluster domains to upstream DNS servers configured on the node</li>
   <li><strong>Managed by DNS Operator</strong> &mdash; The DNS Operator (openshift-dns-operator namespace) manages CoreDNS pods running as a DaemonSet in the openshift-dns namespace</li>
-  <li><strong>Port 53</strong> &mdash; Listens on UDP/TCP port 53. When you restrict egress with NetworkPolicy, you must allow port 53 to openshift-dns or DNS resolution breaks</li>
+  <li><strong>Port 53 &rarr; 5353</strong> &mdash; Pods query the <code>dns-default</code> Service on UDP/TCP 53; CoreDNS pods listen on 5353. When you restrict egress with NetworkPolicy, allow both 53 and 5353 to openshift-dns or DNS resolution breaks</li>
 </ul>
+<p>For the full lookup path, external records, and DNS Operator settings, see <span class="xlink" onclick="navigate('networking')">DNS in OpenShift</span> on the Networking page.</p>
 
 <h3>Machine Config Daemon (MCD)</h3>
 <p>The <strong>MCD</strong> is the node-level agent of the Machine Config Operator (MCO). It runs on every node (all nodes are RHCOS since 4.19) and applies OS-level configuration delivered as MachineConfigs.</p>
@@ -4071,6 +4072,340 @@ html.dark code { color:#5b9cf5; }
   </svg>
 </div>
 
+<h2>DNS in OpenShift</h2>
+<p><strong>DNS in OpenShift works in two layers.</strong> <strong>External DNS</strong> (your corporate or cloud DNS) helps people and nodes find the cluster&rsquo;s front doors: the API and the <code>*.apps</code> router. <strong>Cluster DNS</strong> (CoreDNS, inside the cluster) helps pods find each other by Service name. The two layers meet in one place: names that CoreDNS does not own are forwarded to your external DNS.</p>
+
+<div class="callout">
+  <strong>Analogy:</strong> External DNS is the <strong>public phone book</strong>. It lists the company&rsquo;s main numbers (<code>api</code>, <code>*.apps</code>). CoreDNS is the <strong>internal extension list</strong>. Inside the building you dial <code>backend</code> and reach the right desk. If you dial a number that isn&rsquo;t an extension, the switchboard passes the call to the public phone book.
+</div>
+
+<table>
+  <thead><tr><th>Layer</th><th>Who answers</th><th>Names it serves</th><th>Who sets it up</th></tr></thead>
+  <tbody>
+    <tr><td><strong>External DNS</strong></td><td>Corporate DNS, or Route&nbsp;53 / Azure DNS / Cloud DNS</td><td><code>api.&lt;cluster&gt;.&lt;domain&gt;</code>, <code>api-int.&lt;cluster&gt;.&lt;domain&gt;</code>, <code>*.apps.&lt;cluster&gt;.&lt;domain&gt;</code></td><td>You (UPI, on-prem) or the installer and Ingress Operator (cloud IPI)</td></tr>
+    <tr><td><strong>Cluster DNS</strong></td><td>CoreDNS pods (<code>dns-default</code> DaemonSet in <code>openshift-dns</code>)</td><td><code>*.cluster.local</code> (Services, headless pods), reverse lookups for pod and Service IPs</td><td>The <strong>DNS Operator</strong>, automatically</td></tr>
+    <tr><td><strong>Node resolver</strong></td><td>RHCOS <code>/etc/resolv.conf</code> and <code>/etc/hosts</code></td><td>Everything the node itself looks up, such as image registries and NTP servers</td><td>Install config or NMState, plus the <code>node-resolver</code> DaemonSet</td></tr>
+  </tbody>
+</table>
+
+<h3>Inside the Cluster &mdash; How a Pod Resolves a Name</h3>
+<div class="diagram-box">
+  <div class="diagram-title">Cluster DNS &mdash; From a Service Name to an IP Address</div>
+  <svg width="820" height="320" viewBox="0 0 820 320" fill="none" xmlns="http://www.w3.org/2000/svg" style="font-family:'DM Sans',system-ui,sans-serif">
+    <defs><marker id="aDns" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto"><path d="M0,0L8,3L0,6" fill="var(--blue)"/></marker></defs>
+    <!-- Node boundary -->
+    <rect x="4" y="16" width="648" height="148" rx="10" fill="rgba(26,115,232,.03)" stroke="var(--blue)" stroke-opacity=".2" stroke-dasharray="6" stroke-width="1.2"/>
+    <text x="328" y="12" text-anchor="middle" fill="var(--blue)" font-size="8" font-weight="600" letter-spacing=".06em">WORKER NODE &mdash; EVERY NODE RUNS ITS OWN COREDNS POD</text>
+    <!-- Pod -->
+    <g class="d-node" data-tip="dnsx-pod">
+      <rect x="14" y="28" width="232" height="126" rx="8" fill="var(--rose-dim)" stroke="var(--rose)" stroke-opacity=".5"/>
+      <text x="130" y="47" text-anchor="middle" fill="var(--rose)" font-weight="700" font-size="10">App Pod (namespace my-app)</text>
+      <text x="130" y="63" text-anchor="middle" fill="var(--text-muted)" font-size="8.5">curl http://backend:8080</text>
+      <rect x="24" y="72" width="212" height="72" rx="6" fill="var(--bg-surface)" stroke="var(--border)"/>
+      <text x="32" y="87" fill="var(--text-dim)" font-weight="600" font-size="7.5">/etc/resolv.conf (written by kubelet)</text>
+      <text x="32" y="101" fill="var(--text)" font-size="7.5">nameserver <tspan fill="var(--blue)" font-weight="600">172.30.0.10</tspan></text>
+      <text x="32" y="115" fill="var(--text)" font-size="7">search <tspan fill="var(--amber)">my-app.svc.cluster.local svc.cluster.local</tspan></text>
+      <text x="32" y="127" fill="var(--text)" font-size="7"><tspan fill="var(--amber)">cluster.local</tspan> &lt;node search domains&gt;</text>
+      <text x="32" y="139" fill="var(--text)" font-size="7.5">options <tspan fill="var(--purple)" font-weight="600">ndots:5</tspan></text>
+    </g>
+    <line x1="246" y1="91" x2="288" y2="91" stroke="var(--blue)" stroke-width="1.5" marker-end="url(#aDns)"/>
+    <text x="267" y="84" text-anchor="middle" fill="var(--amber)" font-weight="700" font-size="9">&#9312;</text>
+    <text x="267" y="104" text-anchor="middle" fill="var(--text-dim)" font-size="7">:53</text>
+    <!-- dns-default Service -->
+    <g class="d-node" data-tip="dnsx-svc">
+      <rect x="290" y="54" width="140" height="74" rx="8" fill="var(--blue-dim)" stroke="var(--blue)" stroke-opacity=".5"/>
+      <text x="360" y="74" text-anchor="middle" fill="var(--blue)" font-weight="700" font-size="9.5">Service dns-default</text>
+      <text x="360" y="90" text-anchor="middle" fill="var(--text)" font-size="8">172.30.0.10 : 53</text>
+      <text x="360" y="105" text-anchor="middle" fill="var(--text-dim)" font-size="7">UDP + TCP, OVN load balancer</text>
+      <text x="360" y="118" text-anchor="middle" fill="var(--text-dim)" font-size="7">prefers same-node pod</text>
+    </g>
+    <line x1="430" y1="91" x2="468" y2="91" stroke="var(--blue)" stroke-width="1.5" marker-end="url(#aDns)"/>
+    <text x="449" y="84" text-anchor="middle" fill="var(--amber)" font-weight="700" font-size="9">&#9313;</text>
+    <text x="449" y="104" text-anchor="middle" fill="var(--text-dim)" font-size="7">:5353</text>
+    <!-- CoreDNS -->
+    <g class="d-node" data-tip="dnsx-coredns">
+      <rect x="470" y="28" width="172" height="126" rx="10" fill="var(--purple-dim)" stroke="var(--purple)" stroke-opacity=".5"/>
+      <text x="556" y="50" text-anchor="middle" fill="var(--purple)" font-weight="700" font-size="12">CoreDNS</text>
+      <text x="556" y="66" text-anchor="middle" fill="var(--text)" font-size="8">dns-default DaemonSet pod</text>
+      <text x="556" y="84" text-anchor="middle" fill="var(--text-dim)" font-size="7.5">listens on :5353 UDP/TCP</text>
+      <text x="556" y="98" text-anchor="middle" fill="var(--text-dim)" font-size="7.5">cache: 900s answers, 30s NXDOMAIN</text>
+      <text x="556" y="116" text-anchor="middle" fill="var(--text-dim)" font-size="7.5">Corefile generated by</text>
+      <text x="556" y="128" text-anchor="middle" fill="var(--text-dim)" font-size="7.5">the DNS Operator</text>
+      <text x="556" y="146" text-anchor="middle" fill="var(--amber)" font-weight="700" font-size="8">&#9314; match zone &darr;</text>
+    </g>
+    <!-- API server + DNS Operator -->
+    <g class="d-node" data-tip="dnsx-api">
+      <rect x="668" y="24" width="144" height="58" rx="8" fill="var(--bg-elevated)" stroke="var(--blue)" stroke-opacity=".4"/>
+      <text x="740" y="44" text-anchor="middle" fill="var(--blue)" font-weight="600" font-size="9.5">API Server</text>
+      <text x="740" y="59" text-anchor="middle" fill="var(--text-dim)" font-size="7.5">watch: Services,</text>
+      <text x="740" y="71" text-anchor="middle" fill="var(--text-dim)" font-size="7.5">EndpointSlices, Pods</text>
+    </g>
+    <g class="d-node" data-tip="dnsx-op">
+      <rect x="668" y="98" width="144" height="58" rx="8" fill="var(--bg-elevated)" stroke="var(--teal)" stroke-opacity=".4"/>
+      <text x="740" y="118" text-anchor="middle" fill="var(--teal)" font-weight="600" font-size="9.5">DNS Operator</text>
+      <text x="740" y="133" text-anchor="middle" fill="var(--text-dim)" font-size="7.5">dns.operator/default</text>
+      <text x="740" y="145" text-anchor="middle" fill="var(--text-dim)" font-size="7.5">&rarr; Corefile ConfigMap</text>
+    </g>
+    <line x1="668" y1="53" x2="644" y2="66" stroke="var(--blue)" stroke-width="1" stroke-dasharray="4" marker-end="url(#aDns)"/>
+    <line x1="668" y1="127" x2="644" y2="114" stroke="var(--teal)" stroke-width="1" stroke-dasharray="4" marker-end="url(#aDns)"/>
+    <!-- Zone branches -->
+    <line x1="556" y1="154" x2="556" y2="178" stroke="var(--purple)" stroke-width="1.5"/>
+    <line x1="140" y1="178" x2="680" y2="178" stroke="var(--purple)" stroke-width="1.5"/>
+    <line x1="140" y1="178" x2="140" y2="196" stroke="var(--purple)" stroke-width="1.5" marker-end="url(#aDns)"/>
+    <line x1="410" y1="178" x2="410" y2="196" stroke="var(--purple)" stroke-width="1.5" marker-end="url(#aDns)"/>
+    <line x1="680" y1="178" x2="680" y2="196" stroke="var(--purple)" stroke-width="1.5" marker-end="url(#aDns)"/>
+    <g class="d-node" data-tip="dnsx-zone-cluster">
+      <rect x="10" y="198" width="260" height="66" rx="8" fill="var(--blue-dim)" stroke="var(--blue)" stroke-opacity=".4"/>
+      <text x="140" y="217" text-anchor="middle" fill="var(--blue)" font-weight="700" font-size="9.5">cluster.local &mdash; answered locally</text>
+      <text x="140" y="234" text-anchor="middle" fill="var(--text)" font-size="8">kubernetes plugin, from the API watch</text>
+      <text x="140" y="252" text-anchor="middle" fill="var(--text-dim)" font-size="7.5">backend.my-app.svc.cluster.local &rarr; 172.30.1.42</text>
+    </g>
+    <g class="d-node" data-tip="dnsx-zone-fwd">
+      <rect x="280" y="198" width="260" height="66" rx="8" fill="var(--amber-dim)" stroke="var(--amber)" stroke-opacity=".4"/>
+      <text x="410" y="217" text-anchor="middle" fill="var(--amber)" font-weight="700" font-size="9.5">Forwarded zones (spec.servers)</text>
+      <text x="410" y="234" text-anchor="middle" fill="var(--text)" font-size="8">Chosen domains go to chosen DNS servers</text>
+      <text x="410" y="252" text-anchor="middle" fill="var(--text-dim)" font-size="7.5">db.corp.example.com &rarr; 10.10.0.53</text>
+    </g>
+    <g class="d-node" data-tip="dnsx-zone-up">
+      <rect x="550" y="198" width="260" height="66" rx="8" fill="var(--teal-dim)" stroke="var(--teal)" stroke-opacity=".4"/>
+      <text x="680" y="217" text-anchor="middle" fill="var(--teal)" font-weight="700" font-size="9.5">Everything else ( . )</text>
+      <text x="680" y="234" text-anchor="middle" fill="var(--text)" font-size="8">Forwarded to the upstream resolvers</text>
+      <text x="680" y="252" text-anchor="middle" fill="var(--text-dim)" font-size="7.5">www.redhat.com &rarr; node&rsquo;s /etc/resolv.conf servers</text>
+    </g>
+    <!-- Path summary -->
+    <text x="18" y="290" fill="var(--text)" font-size="8.5"><tspan fill="var(--rose)" font-weight="600">backend</tspan><tspan fill="var(--text-dim)"> &rarr; search path &rarr; </tspan><tspan fill="var(--amber)" font-weight="600">backend.my-app.svc.cluster.local</tspan><tspan fill="var(--text-dim)"> &rarr; </tspan><tspan fill="var(--purple)" font-weight="600">CoreDNS</tspan><tspan fill="var(--text-dim)"> &rarr; </tspan><tspan fill="var(--blue)" font-weight="600">172.30.1.42</tspan><tspan fill="var(--text-dim)"> (ClusterIP) &rarr; OVN picks a pod &rarr; </tspan><tspan fill="var(--green)" font-weight="600">10.128.4.8</tspan></text>
+    <text x="18" y="306" fill="var(--text-dim)" font-size="7.5">DNS returns only the Service&rsquo;s ClusterIP. OVN does the load balancing to pods after that, not DNS. Headless Services are the exception: DNS returns the pod IPs.</text>
+  </svg>
+</div>
+
+<ol>
+  <li><strong>The app asks for <code>backend</code>.</strong> The kubelet wrote the pod&rsquo;s <code>/etc/resolv.conf</code> at start-up. It points to <code>172.30.0.10</code>, the ClusterIP of the <code>dns-default</code> Service. That is always the 10th address of the Service network.</li>
+  <li><strong>The search path expands the name.</strong> <code>backend</code> has fewer than 5 dots, so the resolver first tries <code>backend.my-app.svc.cluster.local</code>. That works, and the lookup stops there.</li>
+  <li><strong>OVN delivers the query to CoreDNS.</strong> The Service maps port 53 to port <strong>5353</strong> on the CoreDNS pods. OpenShift prefers the CoreDNS pod <strong>on the same node</strong>, so most lookups never leave the node.</li>
+  <li><strong>CoreDNS picks a path by zone.</strong> It answers <code>cluster.local</code> names from memory. It keeps a watch on the API server, so a new Service resolves within seconds. Zones listed in <code>spec.servers</code> go to the DNS servers you name. All other names go to the upstream resolvers, which by default are the servers in the node&rsquo;s <code>/etc/resolv.conf</code>.</li>
+  <li><strong>The answer is cached</strong> for up to 900 seconds (30 seconds for &ldquo;not found&rdquo;). The app then connects to the ClusterIP, and OVN sends the traffic to a healthy pod.</li>
+</ol>
+
+<div class="callout">
+  <strong>Nodes don&rsquo;t use CoreDNS.</strong> The kubelet and CRI-O run on the host and use the node&rsquo;s own resolver. To pull from the internal registry by name, the <code>node-resolver</code> DaemonSet adds <code>image-registry.openshift-image-registry.svc</code> to each node&rsquo;s <code>/etc/hosts</code>. Pods with <code>hostNetwork: true</code> use the node&rsquo;s resolver too, unless they set <code>dnsPolicy: ClusterFirstWithHostNet</code>.
+</div>
+
+<h3>Names a Pod Can Resolve</h3>
+<table>
+  <thead><tr><th>Query from a pod in <code>my-app</code></th><th>What it resolves to</th><th>Notes</th></tr></thead>
+  <tbody>
+    <tr><td><code>backend</code></td><td>ClusterIP of Service <code>backend</code> in <code>my-app</code></td><td>Short name. Works <strong>only in the same namespace</strong>.</td></tr>
+    <tr><td><code>backend.other-ns</code></td><td>ClusterIP of <code>backend</code> in <code>other-ns</code></td><td>Cross-namespace. NetworkPolicy may still block the traffic.</td></tr>
+    <tr><td><code>backend.other-ns.svc.cluster.local</code></td><td>Same as above</td><td>Full name (FQDN). Safest in config files.</td></tr>
+    <tr><td><code>db.my-app.svc.cluster.local</code> (headless, <code>clusterIP: None</code>)</td><td>One A record <strong>per ready pod</strong></td><td>The client picks a pod. Used by StatefulSets and databases.</td></tr>
+    <tr><td><code>db-0.db.my-app.svc.cluster.local</code></td><td>IP of pod <code>db-0</code> only</td><td>Stable per-pod name from a StatefulSet with <code>serviceName: db</code>.</td></tr>
+    <tr><td><code>_https._tcp.backend.my-app.svc.cluster.local</code></td><td>SRV record: port number and target name</td><td>Port lookup for named ports.</td></tr>
+    <tr><td><code>legacy-db</code> (Service <code>type: ExternalName</code>)</td><td>CNAME to <code>db01.corp.example.com</code></td><td>A cluster name for something outside the cluster.</td></tr>
+    <tr><td><code>www.redhat.com</code></td><td>Public IP, from upstream DNS</td><td>Forwarded by CoreDNS after the search domains fail.</td></tr>
+    <tr><td><code>myapp.apps.ocp.example.com</code></td><td>Ingress VIP, from upstream DNS</td><td>A Route hostname. See <strong>hairpin</strong> below.</td></tr>
+  </tbody>
+</table>
+
+<h3>The Search Path and <code>ndots:5</code></h3>
+<p><code>ndots:5</code> means: <strong>if a name has fewer than 5 dots, try it with every search domain first</strong>. That is what makes short names like <code>backend</code> work. The cost shows up with external names. A lookup of <code>api.github.com</code> (2 dots) sends several queries that fail before the real one:</p>
+<pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><span class="cmt"># Pod in namespace my-app looks up api.github.com. Each line is an A query (plus AAAA):</span>
+api.github.com.my-app.svc.cluster.local   <span class="cmt">&rarr; NXDOMAIN</span>
+api.github.com.svc.cluster.local          <span class="cmt">&rarr; NXDOMAIN</span>
+api.github.com.cluster.local              <span class="cmt">&rarr; NXDOMAIN</span>
+api.github.com.&lt;node-search-domain&gt;       <span class="cmt">&rarr; NXDOMAIN, forwarded upstream</span>
+api.github.com                            <span class="cmt">&rarr; 140.82.112.5   &#10003;</span></pre>
+<p>CoreDNS answers the <code>cluster.local</code> misses quickly, so this is fine for most apps. If an app makes many external calls, use one of these fixes:</p>
+<ul>
+  <li><strong>Add a trailing dot</strong> to external names in config: <code>api.github.com.</code> is treated as complete and sent once.</li>
+  <li><strong>Lower <code>ndots</code> for that workload</strong>. Short names like <code>backend</code> still work:</li>
+</ul>
+<pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><span class="key">spec</span>:
+  <span class="key">template</span>:
+    <span class="key">spec</span>:
+      <span class="key">dnsConfig</span>:
+        <span class="key">options</span>:
+        - <span class="key">name</span>: <span class="str">ndots</span>
+          <span class="key">value</span>: <span class="str">"2"</span>       <span class="cmt"># names with 2+ dots go straight to upstream</span></pre>
+
+<h3>Outside the Cluster &mdash; The Records That Find the Cluster</h3>
+<p>Outside clients never ask CoreDNS. Before the install, three names must resolve in your DNS. Every Route hostname then works through one wildcard record, so you do not add a DNS record per app.</p>
+
+<div class="diagram-box">
+  <div class="diagram-title">External DNS &mdash; api, api-int, and the *.apps Wildcard</div>
+  <svg width="820" height="290" viewBox="0 0 820 290" fill="none" xmlns="http://www.w3.org/2000/svg" style="font-family:'DM Sans',system-ui,sans-serif">
+    <defs><marker id="aDnsX" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto"><path d="M0,0L8,3L0,6" fill="var(--blue)"/></marker></defs>
+    <!-- Clients -->
+    <g class="d-node" data-tip="dnsx-c-admin">
+      <rect x="10" y="60" width="140" height="50" rx="8" fill="var(--bg-elevated)" stroke="var(--text-dim)" stroke-opacity=".4"/>
+      <text x="80" y="81" text-anchor="middle" fill="var(--text-bright)" font-weight="600" font-size="10">Admins &amp; CI/CD</text>
+      <text x="80" y="98" text-anchor="middle" fill="var(--text-dim)" font-size="8">oc, kubectl, GitOps</text>
+    </g>
+    <g class="d-node" data-tip="dnsx-c-node">
+      <rect x="10" y="120" width="140" height="50" rx="8" fill="var(--bg-elevated)" stroke="var(--text-dim)" stroke-opacity=".4"/>
+      <text x="80" y="141" text-anchor="middle" fill="var(--text-bright)" font-weight="600" font-size="10">Cluster Nodes</text>
+      <text x="80" y="158" text-anchor="middle" fill="var(--text-dim)" font-size="8">kubelet, bootstrap</text>
+    </g>
+    <g class="d-node" data-tip="dnsx-c-user">
+      <rect x="10" y="180" width="140" height="50" rx="8" fill="var(--bg-elevated)" stroke="var(--text-dim)" stroke-opacity=".4"/>
+      <text x="80" y="201" text-anchor="middle" fill="var(--text-bright)" font-weight="600" font-size="10">App Users</text>
+      <text x="80" y="218" text-anchor="middle" fill="var(--text-dim)" font-size="8">browser, web console</text>
+    </g>
+    <line x1="150" y1="85" x2="190" y2="85" stroke="var(--blue)" stroke-width="1.5" marker-end="url(#aDnsX)"/>
+    <line x1="150" y1="145" x2="190" y2="145" stroke="var(--blue)" stroke-width="1.5" marker-end="url(#aDnsX)"/>
+    <line x1="150" y1="205" x2="190" y2="205" stroke="var(--blue)" stroke-width="1.5" marker-end="url(#aDnsX)"/>
+    <text x="170" y="78" text-anchor="middle" fill="var(--amber)" font-weight="700" font-size="9">&#9312;</text>
+    <!-- DNS server -->
+    <g class="d-node" data-tip="dnsx-dnsserver">
+      <rect x="180" y="14" width="280" height="226" rx="10" fill="var(--purple-dim)" stroke="var(--purple)" stroke-opacity=".5"/>
+      <text x="320" y="34" text-anchor="middle" fill="var(--purple)" font-weight="700" font-size="11">Corporate or Cloud DNS</text>
+      <text x="320" y="49" text-anchor="middle" fill="var(--text-dim)" font-size="8">zone: ocp.example.com</text>
+    </g>
+    <g class="d-node" data-tip="dnsx-rec-api">
+      <rect x="194" y="62" width="252" height="46" rx="6" fill="var(--bg-surface)" stroke="var(--blue)" stroke-opacity=".4"/>
+      <text x="320" y="81" text-anchor="middle" fill="var(--blue)" font-weight="700" font-size="9.5">api.ocp.example.com</text>
+      <text x="320" y="97" text-anchor="middle" fill="var(--text)" font-size="8">A &rarr; 10.0.0.5 (API VIP)</text>
+    </g>
+    <g class="d-node" data-tip="dnsx-rec-apiint">
+      <rect x="194" y="122" width="252" height="46" rx="6" fill="var(--bg-surface)" stroke="var(--teal)" stroke-opacity=".4"/>
+      <text x="320" y="141" text-anchor="middle" fill="var(--teal)" font-weight="700" font-size="9.5">api-int.ocp.example.com</text>
+      <text x="320" y="157" text-anchor="middle" fill="var(--text)" font-size="8">A &rarr; 10.0.0.5 (reachable from nodes)</text>
+    </g>
+    <g class="d-node" data-tip="dnsx-rec-apps">
+      <rect x="194" y="182" width="252" height="46" rx="6" fill="var(--bg-surface)" stroke="var(--amber)" stroke-opacity=".4"/>
+      <text x="320" y="201" text-anchor="middle" fill="var(--amber)" font-weight="700" font-size="9.5">*.apps.ocp.example.com</text>
+      <text x="320" y="217" text-anchor="middle" fill="var(--text)" font-size="8">A &rarr; 10.0.0.6 (Ingress VIP)</text>
+    </g>
+    <line x1="446" y1="85" x2="488" y2="100" stroke="var(--blue)" stroke-width="1.5" marker-end="url(#aDnsX)"/>
+    <line x1="446" y1="145" x2="488" y2="130" stroke="var(--blue)" stroke-width="1.5" marker-end="url(#aDnsX)"/>
+    <line x1="446" y1="205" x2="488" y2="205" stroke="var(--blue)" stroke-width="1.5" marker-end="url(#aDnsX)"/>
+    <text x="467" y="80" text-anchor="middle" fill="var(--amber)" font-weight="700" font-size="9">&#9313;</text>
+    <!-- Load balancers -->
+    <g class="d-node" data-tip="dnsx-lb-api">
+      <rect x="490" y="62" width="160" height="106" rx="8" fill="var(--blue-dim)" stroke="var(--blue)" stroke-opacity=".5"/>
+      <text x="570" y="88" text-anchor="middle" fill="var(--blue)" font-weight="700" font-size="10">API Load Balancer</text>
+      <text x="570" y="106" text-anchor="middle" fill="var(--text)" font-size="8.5">VIP 10.0.0.5</text>
+      <text x="570" y="126" text-anchor="middle" fill="var(--text-dim)" font-size="8">:6443 Kubernetes API</text>
+      <text x="570" y="142" text-anchor="middle" fill="var(--text-dim)" font-size="8">:22623 Machine Config</text>
+      <text x="570" y="158" text-anchor="middle" fill="var(--text-dim)" font-size="7">(22623 for nodes only)</text>
+    </g>
+    <g class="d-node" data-tip="dnsx-lb-ing">
+      <rect x="490" y="182" width="160" height="46" rx="8" fill="var(--amber-dim)" stroke="var(--amber)" stroke-opacity=".5"/>
+      <text x="570" y="201" text-anchor="middle" fill="var(--amber)" font-weight="700" font-size="10">Ingress Load Balancer</text>
+      <text x="570" y="217" text-anchor="middle" fill="var(--text-dim)" font-size="8">VIP 10.0.0.6 &mdash; :443 / :80</text>
+    </g>
+    <line x1="650" y1="115" x2="690" y2="115" stroke="var(--blue)" stroke-width="1.5" marker-end="url(#aDnsX)"/>
+    <line x1="650" y1="205" x2="690" y2="205" stroke="var(--green)" stroke-width="1.5" marker-end="url(#aDnsX)"/>
+    <text x="670" y="108" text-anchor="middle" fill="var(--amber)" font-weight="700" font-size="9">&#9314;</text>
+    <!-- Cluster -->
+    <rect x="680" y="24" width="136" height="216" rx="10" fill="rgba(26,115,232,.03)" stroke="var(--blue)" stroke-opacity=".2" stroke-dasharray="6" stroke-width="1.2"/>
+    <text x="748" y="18" text-anchor="middle" fill="var(--blue)" font-size="8" font-weight="600" letter-spacing=".06em">OPENSHIFT CLUSTER</text>
+    <g class="d-node" data-tip="dnsx-cp">
+      <rect x="692" y="62" width="114" height="106" rx="8" fill="var(--bg-elevated)" stroke="var(--blue)" stroke-opacity=".4"/>
+      <text x="749" y="90" text-anchor="middle" fill="var(--blue)" font-weight="600" font-size="10">Control Plane</text>
+      <text x="749" y="108" text-anchor="middle" fill="var(--text)" font-size="8">3 nodes</text>
+      <text x="749" y="126" text-anchor="middle" fill="var(--text-dim)" font-size="8">kube-apiserver</text>
+      <text x="749" y="142" text-anchor="middle" fill="var(--text-dim)" font-size="8">MCS</text>
+    </g>
+    <g class="d-node" data-tip="dnsx-router">
+      <rect x="692" y="182" width="114" height="46" rx="8" fill="var(--green-dim)" stroke="var(--green)" stroke-opacity=".5"/>
+      <text x="749" y="201" text-anchor="middle" fill="var(--green)" font-weight="600" font-size="10">Router Pods</text>
+      <text x="749" y="217" text-anchor="middle" fill="var(--text-dim)" font-size="8">HAProxy &rarr; Route</text>
+    </g>
+    <!-- Path summary -->
+    <text x="18" y="262" fill="var(--text)" font-size="8.5"><tspan fill="var(--amber)" font-weight="700">&#9312;</tspan><tspan fill="var(--text-dim)"> resolve name &rarr; </tspan><tspan fill="var(--amber)" font-weight="700">&#9313;</tspan><tspan fill="var(--text-dim)"> connect to the VIP &rarr; </tspan><tspan fill="var(--amber)" font-weight="700">&#9314;</tspan><tspan fill="var(--text-dim)"> LB forwards (TCP) to the </tspan><tspan fill="var(--blue)" font-weight="600">API servers</tspan><tspan fill="var(--text-dim)"> or </tspan><tspan fill="var(--green)" font-weight="600">routers</tspan><tspan fill="var(--text-dim)"> &rarr; router matches Host / SNI to a Route &rarr; Service &rarr; Pod</tspan></text>
+    <text x="18" y="278" fill="var(--text-dim)" font-size="7.5">One wildcard covers every app: myapp.apps, console-openshift-console.apps, oauth-openshift.apps. DNS never sees the Route; HAProxy does the per-app routing.</text>
+  </svg>
+</div>
+
+<h3>Who Creates the External Records?</h3>
+<table>
+  <thead><tr><th>Install type</th><th>What you create</th><th>What OpenShift creates</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Cloud IPI</strong> (AWS, Azure, GCP)</td><td>A public base-domain zone delegated to the cloud DNS</td><td>The installer creates <code>api</code> and <code>api-int</code> in public and private zones. The <strong>Ingress Operator</strong> creates <code>*.apps</code> through a <code>DNSRecord</code> object and keeps it pointed at the cloud load balancer.</td></tr>
+    <tr><td><strong>On-prem IPI / Agent with VIPs</strong> (bare metal, vSphere, Nutanix, OpenStack)</td><td><code>api</code> &rarr; API VIP and <code>*.apps</code> &rarr; Ingress VIP</td><td>Keepalived moves the VIPs between nodes. CoreDNS static pods in <code>openshift-&lt;platform&gt;-infra</code> answer <code>api-int</code> and <code>*.apps</code> for the nodes themselves.</td></tr>
+    <tr><td><strong>UPI / <code>platform: none</code></strong></td><td>All three records, pointing at <strong>your</strong> load balancers, plus a forward and reverse (PTR) record for every node</td><td>Nothing. Nodes take their host names from reverse DNS or DHCP, so missing PTR records can give nodes the wrong names.</td></tr>
+    <tr><td><strong>Single Node (SNO)</strong></td><td><code>api</code>, <code>api-int</code>, and <code>*.apps</code> all point at the <strong>node IP</strong></td><td>No load balancer is needed.</td></tr>
+  </tbody>
+</table>
+
+<div class="callout warn">
+  <strong>Hairpin traffic:</strong> When a pod calls a Route hostname such as <code>https://myapp.apps.ocp.example.com</code>, CoreDNS forwards the query upstream. The answer is the Ingress VIP, so traffic <strong>leaves the cluster network and comes back</strong> through the load balancer and router. It works only if the pods&rsquo; upstream DNS knows <code>*.apps</code> and the firewall lets node traffic reach the VIP. For pod-to-pod calls in the same cluster, use the Service name (<code>http://backend.my-app.svc:8080</code>). It is faster and has fewer parts to break.
+</div>
+
+<h3>Configuring Cluster DNS &mdash; The DNS Operator</h3>
+<p>You never edit CoreDNS directly. The DNS Operator owns the <code>dns-default</code> DaemonSet and its Corefile, and puts back any manual change. To change behavior, edit the cluster-wide <code>DNS</code> resource named <code>default</code>. The most common change is <strong>split DNS</strong>: send queries for an internal corporate zone to the corporate DNS servers.</p>
+<pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><span class="cmt"># oc edit dns.operator/default</span>
+<span class="key">apiVersion</span>: <span class="str">operator.openshift.io/v1</span>
+<span class="key">kind</span>: <span class="str">DNS</span>
+<span class="key">metadata</span>:
+  <span class="key">name</span>: <span class="str">default</span>
+<span class="key">spec</span>:
+  <span class="key">servers</span>:                          <span class="cmt"># per-zone forwarding (split DNS)</span>
+  - <span class="key">name</span>: <span class="str">corp-dns</span>
+    <span class="key">zones</span>: [ <span class="str">corp.example.com</span>, <span class="str">10.in-addr.arpa</span> ]
+    <span class="key">forwardPlugin</span>:
+      <span class="key">policy</span>: <span class="str">Random</span>
+      <span class="key">upstreams</span>: [ <span class="str">10.10.0.53</span>, <span class="str">10.10.0.54</span> ]
+  <span class="key">upstreamResolvers</span>:                <span class="cmt"># where "everything else" goes</span>
+    <span class="key">policy</span>: <span class="str">Sequential</span>
+    <span class="key">upstreams</span>:
+    - <span class="key">type</span>: <span class="str">SystemResolvConf</span>        <span class="cmt"># default: node's /etc/resolv.conf</span>
+    - <span class="key">type</span>: <span class="str">Network</span>
+      <span class="key">address</span>: <span class="str">10.10.0.53</span>
+      <span class="key">port</span>: <span class="val">53</span>
+  <span class="key">cache</span>:
+    <span class="key">positiveTTL</span>: <span class="str">900s</span>               <span class="cmt"># default</span>
+    <span class="key">negativeTTL</span>: <span class="str">30s</span>                <span class="cmt"># default; how long "not found" is remembered</span>
+  <span class="key">logLevel</span>: <span class="str">Normal</span>                  <span class="cmt"># Debug or Trace to log queries while troubleshooting</span></pre>
+<p>The operator renders this into the <code>dns-default</code> ConfigMap and CoreDNS reloads it. No pods restart. <code>spec.servers</code> does not apply to <code>cluster.local</code>; that zone is always answered by CoreDNS.</p>
+
+<div class="callout warn">
+  <strong>NetworkPolicy and DNS:</strong> CoreDNS pods listen on <strong>5353</strong>, not 53. NetworkPolicy checks the pod&rsquo;s real port after the Service translates it. A default-deny egress policy therefore needs to allow UDP and TCP <strong>5353</strong> (keep 53 as well) to the <code>openshift-dns</code> namespace. If you allow only port 53, every lookup times out. See <span class="xlink" onclick="navigate('netpol')">NetworkPolicy</span> for the full <code>allow-dns</code> example.
+</div>
+
+<h3>DNS Troubleshooting Toolkit</h3>
+<pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><span class="cmt"># Is cluster DNS healthy?</span>
+<span class="kw">oc</span> get clusteroperator dns
+<span class="kw">oc</span> get pods -n openshift-dns -o wide              <span class="cmt"># one dns-default + one node-resolver pod per node</span>
+
+<span class="cmt"># What resolver config does my pod have?</span>
+<span class="kw">oc</span> exec deploy/web -n my-app -- cat /etc/resolv.conf
+
+<span class="cmt"># Resolve a name from inside the pod (getent is in almost every image)</span>
+<span class="kw">oc</span> exec deploy/web -n my-app -- getent hosts backend
+<span class="kw">oc</span> exec deploy/web -n my-app -- getent hosts backend.other-ns.svc.cluster.local
+
+<span class="cmt"># Full dig output from a pod that ships dig (node-resolver image includes it)</span>
+<span class="kw">oc</span> exec -n openshift-dns ds/node-resolver -- dig @172.30.0.10 backend.my-app.svc.cluster.local +short
+<span class="kw">oc</span> exec -n openshift-dns ds/node-resolver -- dig @172.30.0.10 db.corp.example.com +short
+
+<span class="cmt"># Show the generated Corefile and CoreDNS logs</span>
+<span class="kw">oc</span> get configmap dns-default -n openshift-dns -o jsonpath=<span class="str">'{.data.Corefile}'</span>
+<span class="kw">oc</span> logs -n openshift-dns ds/dns-default -c dns
+
+<span class="cmt"># Log every query for a while, then set it back to Normal</span>
+<span class="kw">oc</span> patch dns.operator/default --type merge -p <span class="str">'{"spec":{"logLevel":"Trace"}}'</span>
+
+<span class="cmt"># Check the external records from your laptop</span>
+dig +short api.ocp.example.com
+dig +short anything.apps.ocp.example.com           <span class="cmt"># any name must return the Ingress VIP</span>
+
+<span class="cmt"># Cloud IPI: the *.apps record managed by the Ingress Operator</span>
+<span class="kw">oc</span> get dnsrecords -n openshift-ingress-operator</pre>
+
+<table>
+  <thead><tr><th>Symptom</th><th>Likely cause</th><th>Fix</th></tr></thead>
+  <tbody>
+    <tr><td><code>Could not resolve host: backend</code> right after adding a deny-all policy</td><td>Egress to CoreDNS is blocked</td><td>Allow UDP/TCP 53 <strong>and 5353</strong> to <code>openshift-dns</code></td></tr>
+    <tr><td><code>backend</code> resolves in one namespace but not another</td><td>Short names expand only in the pod&rsquo;s own namespace</td><td>Use <code>backend.&lt;namespace&gt;</code> or the full <code>.svc.cluster.local</code> name</td></tr>
+    <tr><td>Corporate host names work from a laptop but not from pods</td><td>Split DNS: the nodes&rsquo; upstream DNS doesn&rsquo;t know the internal zone</td><td>Add the zone to <code>spec.servers</code> in <code>dns.operator/default</code></td></tr>
+    <tr><td>External lookups are slow; logs show many <code>NXDOMAIN</code></td><td><code>ndots:5</code> search-path expansion</td><td>Use a trailing dot, or set <code>dnsConfig.options ndots</code> lower</td></tr>
+    <tr><td>A new Service is &ldquo;not found&rdquo; for up to 30 seconds</td><td>Someone looked it up before it existed, and the miss was cached</td><td>Wait for the negative TTL, or lower <code>spec.cache.negativeTTL</code></td></tr>
+    <tr><td><code>oc login</code>: <code>no such host api.ocp.example.com</code></td><td>The <code>api</code> record is missing from the DNS the client uses</td><td>Create the record, or fix the client&rsquo;s DNS or VPN</td></tr>
+    <tr><td>Route works from a laptop but times out from a pod</td><td>Hairpin path: upstream DNS or firewall blocks the Ingress VIP from nodes</td><td>Call the Service name instead, or open the path to the VIP</td></tr>
+  </tbody>
+</table>
+
 <h2>MetalLB &mdash; LoadBalancer Services on Bare Metal</h2>
 <p>On a cloud provider, a <code>Service</code> of type <code>LoadBalancer</code> automatically gets a real external IP via the cloud's LB API. Bare-metal clusters have no such API &mdash; <strong>MetalLB</strong> fills that gap, assigning IPs from a pool you own and announcing them to the local network so external routers/switches know where to send traffic.</p>
 
@@ -4155,7 +4490,7 @@ html.dark code { color:#5b9cf5; }
   <strong>api.&lt;cluster&gt;.&lt;domain&gt;</strong> &rarr; API LB VIP (port 6443) &mdash; control plane access<br>
   <strong>api-int.&lt;cluster&gt;.&lt;domain&gt;</strong> &rarr; Internal API LB &mdash; node-to-API communication<br>
   <strong>*.apps.&lt;cluster&gt;.&lt;domain&gt;</strong> &rarr; Ingress LB VIP (ports 443/80) &mdash; application routes<br>
-  See <em>Installation &amp; Bootstrap</em> section for full DNS and load balancer details.
+  See <em>DNS in OpenShift</em> above for who creates each record, and <em>Installation &amp; Bootstrap</em> for load balancer details.
 </div>
 
 <h2>OVN-Kubernetes</h2>
@@ -4556,7 +4891,7 @@ EOF
 
 <h2>NetworkPolicy</h2>
 <div class="callout warn">
-  <strong>Default is open:</strong> Without any NetworkPolicy, ALL pod-to-pod traffic is allowed. Creating any policy in a namespace enables isolation for selected pods. Always include DNS egress (port 53) when restricting outbound traffic.
+  <strong>Default is open:</strong> Without any NetworkPolicy, ALL pod-to-pod traffic is allowed. Creating any policy in a namespace enables isolation for selected pods. Always include DNS egress (UDP/TCP 53 and 5353 to <code>openshift-dns</code>) when restricting outbound traffic.
 </div>
 
 <button class="mark-read" onclick="markRead(this,4)">&#10003; Mark section as read</button>
@@ -4675,7 +5010,7 @@ EOF
     <rect x="10" y="210" width="800" height="58" rx="8" fill="var(--bg-surface)" stroke="var(--border)"/>
     <text x="410" y="228" text-anchor="middle" fill="var(--text-bright)" font-weight="700" font-size="10">How It Works</text>
     <text x="20" y="246" fill="var(--text)" font-size="8.5"><tspan fill="var(--rose)" font-weight="700">1.</tspan> Apply <tspan fill="var(--rose)" font-weight="600">deny-all</tspan> NetworkPolicy in each namespace &mdash; blocks all ingress and egress</text>
-    <text x="20" y="260" fill="var(--text)" font-size="8.5"><tspan fill="var(--amber)" font-weight="700">2.</tspan> Add <tspan fill="var(--amber)" font-weight="600">allow-dns</tspan> policy in each namespace &mdash; port 53 to openshift-dns (required or nothing resolves)</text>
+    <text x="20" y="260" fill="var(--text)" font-size="8.5"><tspan fill="var(--amber)" font-weight="700">2.</tspan> Add <tspan fill="var(--amber)" font-weight="600">allow-dns</tspan> policy in each namespace &mdash; ports 53 + 5353 to openshift-dns (required or nothing resolves)</text>
     <text x="430" y="246" fill="var(--text)" font-size="8.5"><tspan fill="var(--green)" font-weight="700">3.</tspan> Add allow rules per tier using <tspan fill="var(--green)" font-weight="600">namespaceSelector</tspan> + <tspan fill="var(--green)" font-weight="600">podSelector</tspan></text>
     <text x="430" y="260" fill="var(--text)" font-size="8.5"><tspan fill="var(--text-dim)" font-weight="700">4.</tspan> Policies are <tspan fill="var(--green)" font-weight="600">additive</tspan> &mdash; multiple policies = union of allowed traffic</text>
 
@@ -4709,6 +5044,10 @@ EOF
         - <span class="key">port</span>: <span class="val">53</span>
           <span class="key">protocol</span>: <span class="str">UDP</span>
         - <span class="key">port</span>: <span class="val">53</span>
+          <span class="key">protocol</span>: <span class="str">TCP</span>
+        - <span class="key">port</span>: <span class="val">5353</span>         <span class="cmt"># CoreDNS pods listen here; policy sees the post-Service port</span>
+          <span class="key">protocol</span>: <span class="str">UDP</span>
+        - <span class="key">port</span>: <span class="val">5353</span>
           <span class="key">protocol</span>: <span class="str">TCP</span></pre>
 
 <pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><span class="cmt"># View policies in a namespace</span>
@@ -9740,7 +10079,7 @@ const T = {
   'np-frontend':{t:'Frontend Pods',b:'Accepts ingress only from the Ingress Controller namespace (for Route traffic). Has egress rules to reach backend API on port 8080 + DNS. Cannot directly reach the database.'},
   'np-backend':{t:'Backend API Pods',b:'Accepts ingress only from frontend pods on port 8080. Has egress to reach database on port 5432 + DNS. Cannot receive traffic directly from the internet — must go through frontend via Route.'},
   'np-database':{t:'Database Pods',b:'Most restrictive tier. Accepts ingress ONLY from backend pods on port 5432. Egress fully denied (database should not initiate outbound connections). Innermost tier of defense-in-depth.'},
-  'np-dns':{t:'DNS Egress Rule (Critical)',b:'When you add egress rules, default-deny kicks in for ALL outgoing traffic. Pods need DNS (port 53 UDP/TCP) to resolve Service names. Without it, curl/wget fail even if the destination port is allowed. Target: openshift-dns namespace.'},
+  'np-dns':{t:'DNS Egress Rule (Critical)',b:'When you add egress rules, default-deny kicks in for ALL outgoing traffic. Pods need DNS to resolve Service names: allow UDP/TCP 53 and 5353 (CoreDNS pods listen on 5353, and NetworkPolicy matches the pod port after Service translation). Without it, curl/wget fail even if the destination port is allowed. Target: openshift-dns namespace.'},
   'np-denyall':{t:'deny-all Policy',b:'Apply to every namespace as zero-trust baseline. Selects all pods ({}) and denies both ingress and egress with empty rules. Then layer whitelist policies on top. Follow zero-trust security principles.'},
   'np-allow-fe':{t:'allow-frontend Policy',b:'Applied in the frontend namespace. Allows ingress from the openshift-ingress namespace (HAProxy Route traffic) on port 8080 TCP. Without this, Routes to frontend pods stop working after deny-all is applied.'},
   'np-allow-be':{t:'allow-backend Policy',b:'Applied in the backend namespace. Allows ingress only from pods matching app=frontend label on port 8080 TCP. Combined with deny-all, only frontend pods can reach the backend API.'},
@@ -9882,6 +10221,26 @@ const T = {
   'egress-external':{t:'External System (Firewall)',b:'External database, API, or service with IP-based firewall rules. With EgressIP, you only need to whitelist one static IP per namespace instead of all node IPs. When cluster scales up/down, the EgressIP stays the same — no firewall updates needed.'},
 
   'net-client':{t:'External Client',b:'Browser or CLI outside the cluster. Resolves app hostname to LB VIP via DNS.'},
+  // DNS in OpenShift
+  'dnsx-pod':{t:'Pod Resolver Config',b:'The kubelet writes /etc/resolv.conf when the pod starts (dnsPolicy: ClusterFirst, the default). nameserver is the dns-default Service IP (172.30.0.10). The search list lets short names like "backend" work. ndots:5 means any name with fewer than 5 dots is tried with each search domain first.'},
+  'dnsx-svc':{t:'dns-default Service',b:'ClusterIP Service in openshift-dns, always the 10th IP of the Service network (172.30.0.10 by default). Maps port 53 UDP/TCP to port 5353 on the CoreDNS pods. OpenShift prefers the CoreDNS pod on the same node (trafficDistribution: PreferSameNode), so most lookups never cross the network.'},
+  'dnsx-coredns':{t:'CoreDNS (dns-default)',b:'DaemonSet in openshift-dns, one pod per node. Listens on 5353. Plugins: kubernetes (cluster.local + reverse zones), forward (upstream DNS), cache (900s positive / 30s negative by default), reload, health. The DNS Operator generates the Corefile; manual edits are reverted.'},
+  'dnsx-api':{t:'API Server Watch',b:'CoreDNS watches Services, EndpointSlices, and Namespaces through the API server and keeps them in memory. A new Service resolves within seconds, with no DNS record to create.'},
+  'dnsx-op':{t:'DNS Operator',b:'Runs in openshift-dns-operator. Reads dns.operator.openshift.io/default and manages the dns-default DaemonSet, Service, and Corefile ConfigMap. Settings: servers (per-zone forwarding), upstreamResolvers, cache TTLs, logLevel, nodePlacement. Status: oc get clusteroperator dns.'},
+  'dnsx-zone-cluster':{t:'cluster.local Zone',b:'Answered from memory by the kubernetes plugin. &lt;svc&gt;.&lt;ns&gt;.svc.cluster.local returns the ClusterIP. Headless Services return one A record per ready pod. Also answers reverse (PTR) lookups for pod and Service IPs.'},
+  'dnsx-zone-fwd':{t:'Per-Zone Forwarding',b:'spec.servers in dns.operator/default. Each entry lists zones and the DNS servers to send them to. Use it for split DNS, when corporate zones are not visible from the nodes default upstream resolvers.'},
+  'dnsx-zone-up':{t:'Upstream Resolvers',b:'All other names are forwarded to spec.upstreamResolvers. The default is SystemResolvConf, which means the DNS servers in the node /etc/resolv.conf. Policy can be Sequential, Random, or RoundRobin.'},
+  'dnsx-c-admin':{t:'Admins & CI/CD',b:'oc, kubectl, Argo CD, and pipelines connect to https://api.&lt;cluster&gt;.&lt;domain&gt;:6443. The web console and OAuth live under *.apps, not api.'},
+  'dnsx-c-node':{t:'Cluster Nodes',b:'Kubelets and the bootstrap node use api-int.&lt;cluster&gt;.&lt;domain&gt; to reach the API (6443) and to fetch Ignition configs from the Machine Config Server (22623). api-int should not be reachable from outside the cluster network.'},
+  'dnsx-c-user':{t:'App Users',b:'Browsers and API clients resolve &lt;route&gt;.apps.&lt;cluster&gt;.&lt;domain&gt;. The wildcard returns the Ingress VIP for any name, so new Routes need no DNS change. Custom domains (shop.example.com) need a CNAME or A record pointing to the same VIP.'},
+  'dnsx-dnsserver':{t:'External DNS',b:'Your corporate DNS (BIND, Infoblox, AD DNS) or the cloud DNS service. Must be set up before installing on UPI and on-prem IPI. On cloud IPI the installer and Ingress Operator write the records for you.'},
+  'dnsx-rec-api':{t:'api Record',b:'api.&lt;cluster&gt;.&lt;domain&gt; resolves to the API load balancer VIP. Must be resolvable from admin workstations and from the nodes.'},
+  'dnsx-rec-apiint':{t:'api-int Record',b:'api-int.&lt;cluster&gt;.&lt;domain&gt; resolves to the internal API load balancer, often the same VIP as api. Used by nodes. On on-prem IPI clusters the CoreDNS static pods on each node answer it.'},
+  'dnsx-rec-apps':{t:'*.apps Wildcard',b:'*.apps.&lt;cluster&gt;.&lt;domain&gt; resolves to the Ingress load balancer VIP. Covers every default Route hostname, plus the console (console-openshift-console.apps...) and OAuth (oauth-openshift.apps...).'},
+  'dnsx-lb-api':{t:'API Load Balancer',b:'Layer 4 TCP passthrough to the control plane nodes. Port 6443 (Kubernetes API) for everyone; port 22623 (Machine Config Server) for nodes only. On on-prem IPI, keepalived provides this VIP.'},
+  'dnsx-lb-ing':{t:'Ingress Load Balancer',b:'Layer 4 TCP to the nodes that run router pods (workers or infra nodes), ports 443 and 80. On cloud it is a cloud LB; on bare metal it can be keepalived (IPI), MetalLB, or an external F5/HAProxy.'},
+  'dnsx-cp':{t:'Control Plane',b:'kube-apiserver on every control plane node serves 6443. The Machine Config Server on 22623 serves Ignition configs to joining nodes.'},
+  'dnsx-router':{t:'Router (HAProxy)',b:'Router pods in openshift-ingress. They read the Host header (HTTP) or SNI (TLS) and match it to a Route, then forward to the endpoints of the Route Service.'},
   'net-dns':{t:'DNS (Wildcard)',b:'*.apps.cluster.example.com resolves to the external LB VIP. Every Route hostname resolves automatically via this wildcard record.'},
   'net-lb':{t:'Load Balancer',b:'L4 TCP on ports 80/443 to infra nodes running Ingress Controller. Can be HAProxy, F5, MetalLB, cloud LB.'},
   'net-ingress':{t:'Ingress Controller',b:'HAProxy-based router pods. TLS termination, hostname routing, maps Routes to Services. IngressController CR configures it.'},
