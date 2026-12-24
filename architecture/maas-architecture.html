@@ -561,6 +561,8 @@ footer {
   Its rsaijp3 results were measured live. rsaijp2 was read from CRs only, because its gateway pods are no longer running.
   On 2026-12-24 that subsection was updated: rsaijp3 now serves <span class="code-inline">RedHatAI/Qwen2.5-7B-Instruct-FP8-dynamic</span> with tool calling and a 64k context,
   Claude Code and Codex call the gateway directly with no local proxy, token-limit coverage was measured, and a Praxis evidence block was added.
+  Also on 2026-12-24, a second section 05 subsection was added: <em>Claude as an ExternalModel on rsaijp3</em>. It records Anthropic Claude served on RHOAI 3.6.0
+  through <span class="code-inline">inference.opendatahub.io</span> <span class="code-inline">ExternalProvider</span>/<span class="code-inline">ExternalModel</span> and Praxis: the objects, endpoint results and two known issues.
 </div>
 
 <header>
@@ -2310,7 +2312,7 @@ export ANTHROPIC_MODEL=claude-sonnet-5
       <li><strong>Occasional 503 before the upstream answers.</strong> On 2026-11-16, 3 of about 20 calls got <span class="code-inline">503 upstream connect error … connection termination</span> (Envoy flag <span class="code-inline">UC</span>) within about 50 ms, each the first call after an idle gap. On 2026-11-17, 7 of 33 calls in three back-to-back batches got it in under 0.5 s. Five came in the first batch after an idle gap, and two came mid-batch, right after a 200. In the 2026-11-17 forensics, Anthropic called directly answered the same bodies with a clean 200 or 400. A probable cause is a pooled upstream connection that Anthropic had already closed, since the generated DestinationRule sets no connection-pool idle timeout. That cause is not confirmed, and no Jira was found. Clients should retry 503. opencode does and recovers.</li>
       <li><strong>Key binding.</strong> One key, one subscription: a user who needs internal models and Claude needs two keys.</li>
     </ol>
-    <p style="margin-top:14px"><strong>What 3.6 changes.</strong> In 3.6 ExternalModel translation moves from the payload-processing plugins to Praxis, which translates OpenAI chat to Anthropic and back for streaming and non-streaming calls, tool calls included. A tenant turns it on with <span class="code-inline">MaasTenantConfig.spec.apiTranslation.enabled</span>, which is off when omitted. That field does not exist in the 3.5.2 CRD (checked 2026-11-17). Per <a href="https://github.com/opendatahub-io/ai-gateway-controller/pull/151">ai-gateway-controller PR #151</a>, a tenant that enables it also gets streamed response processing, so streams are no longer held to the end. None of this was tested on rsaijp2. On rsaijp3 after its upgrade to 3.6.0, <span class="code-inline">MaasTenantConfig/default-tenant</span> has <span class="code-inline">apiTranslation.enabled: true</span>. Its owner is field manager <span class="code-inline">manager</span>, with a timestamp in the upgrade window, so most likely a controller (see the Praxis evidence block below). On that cluster it was not off. Streams there are incremental, measured 2026-12-23 with an internal model only. ExternalModel translation on 3.6 is still untested. See <em>Claude Code, Codex and OpenAI-SDK Clients</em> below.</p>
+    <p style="margin-top:14px"><strong>What 3.6 changes.</strong> In 3.6 ExternalModel translation moves from the payload-processing plugins to Praxis, which translates OpenAI chat to Anthropic and back for streaming and non-streaming calls, tool calls included. A tenant turns it on with <span class="code-inline">MaasTenantConfig.spec.apiTranslation.enabled</span>, which is off when omitted. That field does not exist in the 3.5.2 CRD (checked 2026-11-17). Per <a href="https://github.com/opendatahub-io/ai-gateway-controller/pull/151">ai-gateway-controller PR #151</a>, a tenant that enables it also gets streamed response processing, so streams are no longer held to the end. None of this was tested on rsaijp2. On rsaijp3 after its upgrade to 3.6.0, <span class="code-inline">MaasTenantConfig/default-tenant</span> has <span class="code-inline">apiTranslation.enabled: true</span>. Its owner is field manager <span class="code-inline">manager</span>, with a timestamp in the upgrade window, so most likely a controller (see the Praxis evidence block below). On that cluster it was not off. Streams there are incremental, measured 2026-12-23 with an internal model only. See <em>Claude Code, Codex and OpenAI-SDK Clients</em> below. ExternalModel translation on 3.6 was measured on 2026-12-24 with Claude on rsaijp3: streamed chat and tool calls work, but <span class="code-inline">/v1/messages</span> is no longer a passthrough and <span class="code-inline">thinking</span> blocks fail. See <em>Claude as an ExternalModel on rsaijp3</em> below.</p>
     <table class="components-table">
       <thead><tr><th style="width:250px">Change</th><th style="width:170px">Jira</th><th>Code and state (read 2026-11-17)</th></tr></thead>
       <tbody>
@@ -2347,7 +2349,7 @@ export ANTHROPIC_MODEL=claude-sonnet-5
     the cluster that section 08 calls <em>rebuilt again on RHOAI 3.5.5</em> is <strong>rsaijp3</strong>, since upgraded 3.5.5 → 3.5.6 → <span class="code-inline">rhods-operator.3.6.0</span> (InstallPlans 2026-12-09, 12-11, 12-16).
     On 2026-12-23 rsaijp3 served an <em>internal</em> model: <span class="code-inline">LLMInferenceService llmisvc-dra-test/qwen-llmisvc</span>, <span class="code-inline">Qwen/Qwen2.5-0.5B-Instruct</span> on vLLM <span class="code-inline">0.24.0+rhaiv.16</span>, <span class="code-inline">--max-model-len=8192</span>, no <span class="code-inline">--enable-auto-tool-choice</span> / <span class="code-inline">--tool-call-parser</span>, catalog id <span class="code-inline">publishers/llmisvc-dra-test/models/Qwen/Qwen2.5-0.5B-Instruct</span>.
     Since 2026-12-24 the same LLMInferenceService serves <span class="code-inline">RedHatAI/Qwen2.5-7B-Instruct-FP8-dynamic</span> with tool calling and a 64k context (next block).
-    Both clusters run OpenShift 4.22.20 and RHCL 1.4.3. The comparison is internal-on-3.6 against external-on-3.5; an ExternalModel on 3.6 was not tested.
+    Both clusters run OpenShift 4.22.20 and RHCL 1.4.3. The comparison is internal-on-3.6 against external-on-3.5. An ExternalModel on 3.6 was set up later on 2026-12-24 and has its own block after this one (<em>Claude as an ExternalModel on rsaijp3</em>).
     Every command and client config: <span class="code-inline">qwen-maas-rsaijp3/README.md (companion runbook, not published)</span>.</p>
     <p>rsaijp2 cannot be re-tested. On 2026-12-23 its API still answers, but every gateway, payload-processing and router pod in <span class="code-inline">openshift-ingress</span> has been <span class="code-inline">Pending</span>, or stuck terminating and unready, since 2026-12-05 (both workers <span class="code-inline">NotReady</span>) and its apps hostname returns SERVFAIL. Its CRs were read for the config comparison below. The rsaijp2 column combines the 2026-11-16/17 measurements earlier in this section with client notes from 2026-11-26 (curl and the Envoy access log). The two disagree on <span class="code-inline">/v1/messages</span>, and what changed between them is <strong>not verified</strong>. The <span class="code-inline">rhods-operator.3.5.3</span> CSVs date from 2026-11-23, and the claude TRLP's <span class="code-inline">Enforced</span> condition last transitioned at 2026-11-26T07:51:30Z, but no evidence ties either to the stall.</p>
 
@@ -2585,6 +2587,279 @@ env_key  = "MAAS_QWEN_API_KEY"                     # holds &lt;MAAS_TOKEN&gt;
       <li><strong>The 8,192-token context.</strong> Full Claude Code sends 17,428 prompt tokens before any work starts (Qwen tokenizer). <span class="code-inline">--bare</span> sends about 770. Codex with a minimal config in an empty <span class="code-inline">CODEX_HOME</span> sends 6,260; an isolated one sends about 725. Claude Code asks for <span class="code-inline">max_tokens</span> 32000, which gets <span class="fail">400</span> <span class="code-inline">cannot be greater than max_model_len</span>. The proxy counts tokens with <span class="code-inline">/tokenize</span>, trims, and caps <span class="code-inline">max_tokens</span>. A larger context removes this only if it covers prompt plus <span class="code-inline">max_tokens</span>: full Claude Code needs 17,428 + 32,000 = 49,428, or a lower <span class="code-inline">CLAUDE_CODE_MAX_OUTPUT_TOKENS</span>.</li>
       <li><strong>Side effects of the proxy.</strong> It always calls non-streamed <span class="code-inline">/v1/chat/completions</span>, so its traffic <em>is</em> token-counted. Direct agent traffic is not (evidence 6). The proxy also avoids the two Praxis rejections in evidence 7, because Claude Code's <span class="code-inline">thinking</span> and <span class="code-inline">cache_control</span> fields never reach the gateway. With a 0.5B model, tool calls succeed only when the prompt names the tool or the command (README, <em>Known limits</em>).</li>
     </ul>
+  </div>
+
+  <div class="explanation-full" style="border-left: 4px solid var(--ns-external); background: var(--ns-external-light);">
+    <h3>Claude as an ExternalModel on rsaijp3 (RHOAI 3.6.0) — ExternalProvider, ExternalModel and Praxis</h3>
+    <p>Added 2026-12-24. Set up and measured that day on rsaijp3: Anthropic Claude (<span class="code-inline">api.anthropic.com</span>) served through the same MaaS gateway as the Qwen model above and called with a MaaS key (<span class="code-inline">sk-oai-…</span>). This is the ExternalModel on 3.6 that the comparison block above did not have. The gateway payload processor is Praxis (<span class="code-inline">odh-praxis-extproc</span>), and <span class="code-inline">MaasTenantConfig/default-tenant</span> already had <span class="code-inline">spec.apiTranslation.enabled: true</span>.
+    Every command, the probe script and its full output: <span class="code-inline">claude-maas-rsaijp3/README.md (companion runbook, not published)</span>.</p>
+    <p><strong>Use the <span class="code-inline">inference.opendatahub.io</span> kinds.</strong> 3.6 has two CRDs named <span class="code-inline">ExternalModel</span>. The one to use is <span class="code-inline">inference.opendatahub.io/v1alpha1</span> <span class="code-inline">ExternalModel</span>, together with <span class="code-inline">ExternalProvider</span> in the same group, the same pair section 05 uses on 3.5.2. The <span class="code-inline">maas.opendatahub.io</span> <span class="code-inline">ExternalModel</span> is the legacy one: upstream deprecated its reconciler in <a href="https://github.com/opendatahub-io/models-as-a-service/pull/1723">models-as-a-service PR #1723</a> (merged 2026-10-21), its status enum has a <span class="code-inline">Migrated</span> phase, and the 3.6 gateway does not serve it. <span class="code-inline">MaaSModelRef.spec.modelRef: {kind: ExternalModel, name: …}</span> resolves to the <span class="code-inline">inference.opendatahub.io</span> kind. The upstream guide is <a href="https://raw.githubusercontent.com/opendatahub-io/models-as-a-service/main/docs/content/install/external-model-setup.md">docs/content/install/external-model-setup.md</a>, rewritten for the current API in <a href="https://github.com/opendatahub-io/models-as-a-service/pull/2007">models-as-a-service PR #2007</a> (merged 2026-12-20). For Anthropic it gives <span class="code-inline">provider: anthropic</span>, <span class="code-inline">apiFormat: messages</span>, <span class="code-inline">path: /v1/messages</span>.</p>
+    <p style="margin:0"><strong>Result.</strong> Two models on one provider. <span class="code-inline">claude-sonnet-5-5</span> works: 20 of 20 requests returned 200, on <span class="code-inline">/v1/chat/completions</span> and <span class="code-inline">/v1/messages</span>, streamed and not streamed, and tool calls work. <span class="code-inline">claude-sonnet-5-6</span> fails on about half of all requests, because it returns Anthropic <span class="code-inline">thinking</span> blocks that Praxis cannot translate (issue 1 below). OpenAI Chat Completions clients can use the external model. Native Anthropic clients such as Claude Code cannot, because <span class="code-inline">/v1/messages</span> is not Anthropic-native for an external model (issue 2).</p>
+  </div>
+
+  <div class="diagram-container" style="margin-bottom:28px">
+    <div class="request-flow">
+      <div class="flow-stage">
+        <div class="flow-node client">
+          <div class="icon">⬡</div>
+          <div class="name">Client</div>
+          <div class="detail">Bearer sk-oai-…<br>{"model":"claude-sonnet-5-5"}<br>OpenAI Chat Completions body</div>
+        </div>
+      </div>
+      <div class="flow-stage">
+        <div class="flow-node gateway">
+          <div class="icon">⊞</div>
+          <div class="name">MaaS gateway</div>
+          <div class="detail">maas-default-gateway<br>root /v1/… or<br>/swongpai-vllm/&lt;model&gt;/v1/…</div>
+        </div>
+        <div class="flow-ns-label ns-ingress">openshift-ingress</div>
+      </div>
+      <div class="flow-stage">
+        <div class="flow-node auth">
+          <div class="icon">⊘</div>
+          <div class="name">Authorino · Limitador</div>
+          <div class="detail">MaaSAuthPolicy +<br>MaaSSubscription<br>claude-cli-clients<br>100k tokens / 1m per model</div>
+        </div>
+        <div class="flow-ns-label ns-kuadrant">kuadrant-system</div>
+      </div>
+      <div class="flow-stage">
+        <div class="flow-node ipp">
+          <div class="icon">⇄</div>
+          <div class="name">Praxis</div>
+          <div class="detail">odh-praxis-extproc<br>Chat Completions → Anthropic Messages<br>provider key added as x-api-key</div>
+        </div>
+        <div class="flow-ns-label ns-ingress">openshift-ingress</div>
+      </div>
+      <div class="flow-stage">
+        <div class="flow-node route">
+          <div class="icon">⇉</div>
+          <div class="name">HTTPRoute</div>
+          <div class="detail">external-model-<br>claude-sonnet-5-5-&lt;hash&gt;<br>generated from the ExternalModel</div>
+        </div>
+        <div class="flow-ns-label ns-model">swongpai-vllm</div>
+      </div>
+      <div class="flow-stage">
+        <div class="flow-node ext">
+          <div class="icon">☁</div>
+          <div class="name">api.anthropic.com</div>
+          <div class="detail">POST /v1/messages<br>targetModel claude-sonnet-5-5<br>reply translated back to<br><span class="code-inline">chat.completion</span> by Praxis</div>
+        </div>
+        <div class="flow-ns-label" style="background: var(--ns-external-light); color: var(--ns-external);">external provider</div>
+      </div>
+    </div>
+    <div class="request-flow">
+      <div class="flow-stage">
+        <div class="flow-node key" style="margin-right:30px">
+          <div class="icon">⚿</div>
+          <div class="name">Secret</div>
+          <div class="detail">claude-api-key<br>key <span class="code-inline">api-key</span><br>label ipp-managed: "true"</div>
+        </div>
+        <div class="flow-ns-label ns-model">swongpai-vllm</div>
+      </div>
+      <div class="flow-stage">
+        <div class="flow-node ext" style="margin-right:30px">
+          <div class="icon">☁</div>
+          <div class="name">ExternalProvider</div>
+          <div class="detail">anthropic<br>endpoint api.anthropic.com<br>auth apikey → secretRef</div>
+        </div>
+        <div class="flow-ns-label ns-model">swongpai-vllm</div>
+      </div>
+      <div class="flow-stage">
+        <div class="replica-fan" style="margin-right:30px">
+          <div class="flow-node ext">
+            <div class="icon">◇</div>
+            <div class="name">ExternalModel</div>
+            <div class="detail">claude-sonnet-5-5<br>apiFormat messages</div>
+          </div>
+          <div class="flow-node ext">
+            <div class="icon">◇</div>
+            <div class="name">ExternalModel</div>
+            <div class="detail">claude-sonnet-5-6<br>apiFormat messages</div>
+          </div>
+        </div>
+        <div class="flow-ns-label ns-model">swongpai-vllm</div>
+        <div class="replica-label">externalProviderRefs → anthropic</div>
+      </div>
+      <div class="flow-stage">
+        <div class="flow-node route">
+          <div class="icon">⊡</div>
+          <div class="name">MaaSModelRef</div>
+          <div class="detail">same names as the ExternalModels<br>modelRef kind ExternalModel</div>
+        </div>
+        <div class="flow-ns-label ns-model">swongpai-vllm</div>
+      </div>
+      <div class="flow-stage">
+        <div class="flow-node auth">
+          <div class="icon">⊘</div>
+          <div class="name">MaaSAuthPolicy · MaaSSubscription</div>
+          <div class="detail">claude-cli-clients<br>subject SA claude-maas-client</div>
+        </div>
+        <div class="flow-ns-label" style="background: var(--purple-light); color: var(--purple);">models-as-a-service</div>
+      </div>
+      <div class="flow-stage">
+        <div class="flow-node ipp" style="margin-right:0">
+          <div class="icon">⚙</div>
+          <div class="name">generated</div>
+          <div class="detail">HTTPRoute external-model-&lt;name&gt;-&lt;hash&gt; per model · Secret agc-cred-&lt;hash&gt; (credential copy) · ConfigMap routing-overlay</div>
+        </div>
+        <div class="flow-ns-label ns-model">swongpai-vllm · models-as-a-service</div>
+      </div>
+    </div>
+    <div class="replica-label" style="text-align:left">Top: one request, hop by hop. Bottom: the objects behind it. You write the first five, and each references the one to its left; the generated objects come from the ExternalModels.</div>
+  </div>
+
+  <div class="explanation-full">
+    <h3>The rsaijp3 External Objects — What Each Adds</h3>
+    <p>All in <span class="code-inline">swongpai-vllm</span> except the auth and subscription objects, which live in <span class="code-inline">models-as-a-service</span>. Every object you write carries <span class="code-inline">app.kubernetes.io/part-of: claude-maas-ext</span>. Owner references of the generated objects were not read.</p>
+    <table class="components-table">
+      <thead><tr><th style="width:250px">Object (rsaijp3)</th><th style="width:170px">Written by</th><th>What it adds</th></tr></thead>
+      <tbody>
+        <tr><td>Secret<br>claude-api-key</td><td>you</td>
+          <td>One key, <span class="code-inline">api-key</span>, with label <span class="code-inline">inference.llm-d.ai/ipp-managed: "true"</span>, the same label as on 3.5.2. Created with <span class="code-inline">oc create secret generic --from-file</span>, so the Anthropic key never sits in a YAML file.</td></tr>
+        <tr><td>ExternalProvider<br>anthropic</td><td>you</td>
+          <td><span class="code-inline">provider: anthropic</span>, <span class="code-inline">endpoint: api.anthropic.com</span>, <span class="code-inline">auth: {type: apikey, secretRef: {name: claude-api-key}}</span>. One per upstream, shared by both models. The gateway sends the provider key as <span class="code-inline">x-api-key</span>.</td></tr>
+        <tr><td>ExternalModel<br>claude-sonnet-5-5<br>claude-sonnet-5-6</td><td>you</td>
+          <td><span class="code-inline">externalProviderRefs[0]</span>: <span class="code-inline">ref.name: anthropic</span>, <span class="code-inline">targetModel</span> = the object name, <span class="code-inline">apiFormat: messages</span>, <span class="code-inline">path: /v1/messages</span>. Unlike the 3.5.2 object above, no <span class="code-inline">modelName</span> or <span class="code-inline">weight</span> was set.</td></tr>
+        <tr><td>MaaSModelRef<br>claude-sonnet-5-5<br>claude-sonnet-5-6</td><td>you</td>
+          <td><span class="code-inline">modelRef: {kind: ExternalModel, name: &lt;same name&gt;}</span>. The name matches the ExternalModel on purpose: a path-based URL <span class="code-inline">/swongpai-vllm/&lt;name&gt;/…</span> is authorized as <span class="code-inline">swongpai-vllm/&lt;name&gt;</span>, so the path form returns 200 here. On rsaijp2 the names differed and the path form got 403 (client table above). <span class="code-inline">/v1/models</span> lists both ids with <span class="code-inline">kind: ExternalModel</span>, <span class="code-inline">ready: true</span>.</td></tr>
+        <tr><td>ServiceAccount<br>claude-maas-client</td><td>you</td>
+          <td>The subject of the policy and the owner of the subscription. A MaaS key is minted with an OpenShift token for this SA (<span class="code-inline">oc create token</span>); the gateway refuses key management with an <span class="code-inline">sk-oai-</span> key.</td></tr>
+        <tr><td>MaaSAuthPolicy<br>claude-cli-clients</td><td>you</td>
+          <td>Namespace <span class="code-inline">models-as-a-service</span>. Both MaaSModelRefs, user <span class="code-inline">system:serviceaccount:swongpai-vllm:claude-maas-client</span>. Mirrors <span class="code-inline">qwen-cli-clients</span>.</td></tr>
+        <tr><td>MaaSSubscription<br>claude-cli-clients</td><td>you</td>
+          <td>Same owner, both models at <span class="code-inline">100000</span> tokens per <span class="code-inline">1m</span> each. A key minted against it reached <span class="code-inline">claude-sonnet-5-5</span> without being re-minted when that model was added to the subscription.</td></tr>
+        <tr><td>HTTPRoute<br>external-model-&lt;name&gt;-&lt;hash&gt;</td><td>generated</td>
+          <td>One per ExternalModel, in <span class="code-inline">swongpai-vllm</span>. Rules and backend were not read for this record. On 3.5.2 the equivalent route was named after the model and pointed at a generated ExternalName Service; whether 3.6 still generates the Service, ServiceEntry and DestinationRule was not checked.</td></tr>
+        <tr><td>Secret agc-cred-&lt;hash&gt;<br>ConfigMap routing-overlay</td><td>generated</td>
+          <td>Both in <span class="code-inline">models-as-a-service</span>. The Secret is a copy of the provider credential. The ConfigMap holds the routing overlay; it has no per-model body-injection setting (issue 1).</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <details class="yaml-block">
+    <summary>The objects behind claude-sonnet-5-5 on rsaijp3, as applied (no secrets)<span class="src-badge">live cluster · 2026-12-24</span></summary>
+    <pre># ── Secret: created from a key file, never applied as YAML ───────────────────
+#   oc create secret generic claude-api-key -n swongpai-vllm --from-file=api-key=&lt;anthropic-key-file&gt;
+#   oc label secret claude-api-key -n swongpai-vllm \
+#     inference.llm-d.ai/ipp-managed=true app.kubernetes.io/part-of=claude-maas-ext
+---
+apiVersion: inference.opendatahub.io/v1alpha1     # not maas.opendatahub.io: that ExternalModel is deprecated
+kind: ExternalProvider
+metadata: {name: anthropic, namespace: swongpai-vllm}
+spec:
+  provider: anthropic                 # the provider key goes out as x-api-key
+  endpoint: api.anthropic.com
+  auth: {type: apikey, secretRef: {name: claude-api-key}}
+---
+apiVersion: inference.opendatahub.io/v1alpha1
+kind: ExternalModel
+metadata: {name: claude-sonnet-5-5, namespace: swongpai-vllm}
+spec:
+  externalProviderRefs:
+  - ref: {name: anthropic}
+    targetModel: claude-sonnet-5-5
+    apiFormat: messages               # the upstream speaks Anthropic Messages
+    path: /v1/messages
+---
+apiVersion: maas.opendatahub.io/v1alpha1
+kind: MaaSModelRef
+metadata:
+  name: claude-sonnet-5-5             # = ExternalModel name, so /swongpai-vllm/claude-sonnet-5-5/… is authorized
+  namespace: swongpai-vllm
+  annotations:
+    openshift.io/display-name: claude-sonnet-5-5
+    openshift.io/description: Anthropic Claude Sonnet 5.5 (external, api.anthropic.com)
+spec:
+  modelRef: {kind: ExternalModel, name: claude-sonnet-5-5}
+---
+apiVersion: maas.opendatahub.io/v1alpha1
+kind: MaaSAuthPolicy
+metadata: {name: claude-cli-clients, namespace: models-as-a-service}
+spec:
+  modelRefs:
+  - {name: claude-sonnet-5-6, namespace: swongpai-vllm}
+  - {name: claude-sonnet-5-5, namespace: swongpai-vllm}
+  subjects: {users: [system:serviceaccount:swongpai-vllm:claude-maas-client]}
+---
+apiVersion: maas.opendatahub.io/v1alpha1
+kind: MaaSSubscription
+metadata: {name: claude-cli-clients, namespace: models-as-a-service}
+spec:
+  owner: {users: [system:serviceaccount:swongpai-vllm:claude-maas-client]}
+  modelRefs:
+  - {name: claude-sonnet-5-6, namespace: swongpai-vllm, tokenRateLimits: [{limit: 100000, window: 1m}]}
+  - {name: claude-sonnet-5-5, namespace: swongpai-vllm, tokenRateLimits: [{limit: 100000, window: 1m}]}
+# claude-sonnet-5-6 has the same ExternalModel and MaaSModelRef with its own name.
+
+# ── generated ────────────────────────────────────────────────────────────────
+# HTTPRoute  swongpai-vllm/external-model-claude-sonnet-5-5-&lt;hash&gt;   (and -5-6-&lt;hash&gt;)
+# Secret     models-as-a-service/agc-cred-&lt;hash&gt;                     copy of the credential
+# ConfigMap  models-as-a-service/routing-overlay</pre>
+  </details>
+
+  <div class="explanation-full">
+    <h3>The rsaijp3 External Path — Endpoint Compatibility (2026-12-24)</h3>
+    <p>Measured with the README's probe script and a MaaS key on <span class="code-inline">claude-cli-clients</span>. Root URL = <span class="code-inline">&lt;gateway&gt;/v1/…</span> with the model id in the body. Path-based URL = <span class="code-inline">&lt;gateway&gt;/swongpai-vllm/&lt;model&gt;/v1/…</span>. The sonnet-5-6 column shows the intermittent <span class="code-inline">thinking</span> failure of issue 1 on any path that reaches Anthropic.</p>
+    <table class="components-table">
+      <thead><tr><th style="width:290px">Request</th><th style="width:300px">claude-sonnet-5-5</th><th>claude-sonnet-5-6</th></tr></thead>
+      <tbody>
+        <tr><td>GET /v1/models</td><td><strong>200</strong>. Both ids, <span class="code-inline">kind: ExternalModel</span>, <span class="code-inline">ready: true</span>, subscription <span class="code-inline">claude-cli-clients</span>.</td><td>same</td></tr>
+        <tr><td>/v1/chat/completions<br>stream:false</td><td><strong>200</strong> <span class="code-inline">chat.completion</span> with <span class="code-inline">usage.total_tokens</span></td><td>200, or <span class="fail">502</span> <span class="code-inline">unsupported Anthropic response content block "thinking"</span></td></tr>
+        <tr><td>/v1/chat/completions<br>stream:true</td><td><strong>200</strong>, SSE <span class="code-inline">chat.completion.chunk</span>. On 3.5.2 this path returned one non-SSE body.</td><td>200, or 200 then SSE <span class="code-inline">data: {"error":{"message":"unsupported Anthropic content block \"thinking\""…}}</span> and <span class="code-inline">[DONE]</span></td></tr>
+        <tr><td>/v1/chat/completions + <span class="code-inline">tools</span></td><td><strong>200</strong>, real <span class="code-inline">tool_calls</span> (<span class="code-inline">get_weather {"city":"Tokyo"}</span>), <span class="code-inline">finish_reason: tool_calls</span></td><td>not tested</td></tr>
+        <tr><td>path-based /v1/chat/completions</td><td><strong>200</strong></td><td>200 or 502</td></tr>
+        <tr><td>/v1/messages, root and path-based, Chat-shaped body, ± stream</td><td>200, but the reply is an OpenAI <span class="code-inline">chat.completion</span> (streamed: <span class="code-inline">chat.completion.chunk</span>), not an Anthropic <span class="code-inline">message</span></td><td>same, plus the intermittent failure</td></tr>
+        <tr><td>/v1/messages with Anthropic top-level <span class="code-inline">system</span></td><td style="color:var(--accent)"><strong>400</strong> <span class="code-inline">unsupported Chat Completions field "system" cannot be preserved by Anthropic Messages</span></td><td>same</td></tr>
+        <tr><td>/v1/messages/count_tokens</td><td style="color:var(--accent)"><strong>400</strong> (the same <span class="code-inline">system</span> error with that body)</td><td>same</td></tr>
+        <tr><td>/v1/responses</td><td style="color:var(--accent)"><strong>400</strong> <span class="code-inline">unsupported Chat Completions field "input" cannot be preserved by Anthropic Messages</span></td><td>same</td></tr>
+        <tr><td>/v1/messages, MaaS key only in <span class="code-inline">x-api-key</span></td><td><strong>200</strong></td><td>same</td></tr>
+        <tr><td>no auth · bogus <span class="code-inline">sk-oai-</span> key</td><td>401 <span class="code-inline">Authentication required</span> · 403</td><td>same</td></tr>
+      </tbody>
+    </table>
+    <p style="margin-top:14px"><strong>The <span class="code-inline">x-api-key</span> row differs from the internal model.</strong> On 2026-12-23 a key sent only as <span class="code-inline">x-api-key</span> got 401 for the internal Qwen model (comparison table above), and the AuthPolicy then had no <span class="code-inline">x-api-key</span> rule. For the external model on 2026-12-24 it got 200. Whether the AuthPolicy changed in between, or the external route is authenticated differently, was not checked.</p>
+    <p><strong>What this means per client.</strong> <em>Inferred from the rows above, not run end to end:</em> an OpenAI Chat Completions client (the OpenAI SDK, opencode with <span class="code-inline">@ai-sdk/openai-compatible</span>) works with <span class="code-inline">claude-sonnet-5-5</span>, streaming and tools included, which was not true on 3.5.2. Claude Code always sends a top-level <span class="code-inline">system</span>, so it gets 400 on every call. Codex 0.175 speaks only <span class="code-inline">/v1/responses</span>, so it gets 400 too. Both coding agents therefore still need either the internal model or a proxy in front of the external one.</p>
+    <table class="components-table" style="margin-top:16px">
+      <thead><tr><th style="width:230px">External Claude</th><th style="width:330px">rsaijp2 · 3.5.2 · claude-sonnet-5 (2026-11-16/17)</th><th>rsaijp3 · 3.6.0 · claude-sonnet-5-5 (2026-12-24)</th></tr></thead>
+      <tbody>
+        <tr><td>Translator</td><td>payload-processing Go plugin <span class="code-inline">api-translation</span>, after two ConfigMap edits</td><td>Praxis, no edits (<span class="code-inline">apiTranslation.enabled: true</span> was already set)</td></tr>
+        <tr><td>/v1/chat/completions stream:false</td><td><strong>works</strong>, tools included</td><td><strong>works</strong>, tools included</td></tr>
+        <tr><td>/v1/chat/completions stream:true</td><td style="color:var(--accent)"><strong>broken</strong>: one non-SSE body, tool calls dropped</td><td><strong>works</strong>: SSE chunks</td></tr>
+        <tr><td>/v1/messages</td><td><strong>passthrough</strong>: native Anthropic body and events, needs <span class="code-inline">anthropic-version</span>, not token-counted</td><td style="color:var(--accent)"><strong>not native</strong>: Chat-shaped bodies only, Chat-shaped replies, Anthropic fields 400</td></tr>
+        <tr><td>/v1/responses</td><td style="color:var(--accent)"><strong>rejected</strong> (no translator)</td><td style="color:var(--accent)"><strong>400</strong> (<span class="code-inline">input</span> cannot be preserved)</td></tr>
+        <tr><td>path-based URL</td><td style="color:var(--accent)"><strong>403</strong> (MaaSModelRef name ≠ model name)</td><td><strong>200</strong> (names equal)</td></tr>
+        <tr><td>Claude Code</td><td>expected to work on <span class="code-inline">/v1/messages</span>; stalled on 2026-11-26, used the local proxy</td><td>cannot use it (top-level <span class="code-inline">system</span> → 400)</td></tr>
+      </tbody>
+    </table>
+    <details class="yaml-block" open style="margin-top:16px">
+      <summary>curl — call the external model on rsaijp3<span class="src-badge">tested 2026-12-24</span></summary>
+      <pre>GW=https://&lt;maas-gateway-host&gt;
+
+# Mint a key with an OpenShift token for the SA (an sk-oai- key cannot manage keys)
+ST=$(oc create token claude-maas-client -n swongpai-vllm --duration=1h)
+curl -s -X POST "$GW/maas-api/v1/api-keys" -H "Authorization: Bearer $ST" -H 'Content-Type: application/json' \
+  -d '{"name":"claude-client","subscription":"claude-cli-clients","expiresIn":"90d"}'
+#   → 201 {"key":"&lt;MAAS_TOKEN&gt;",…}   returned once
+KEY=&lt;MAAS_TOKEN&gt;
+
+# OpenAI Chat Completions: translated both ways by Praxis, streaming works
+curl -s "$GW/v1/chat/completions" -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+  -d '{"model":"claude-sonnet-5-5","max_tokens":50,"messages":[{"role":"user","content":"Say hi"}]}'
+#   → {"object":"chat.completion","model":"claude-sonnet-5-5","choices":[…],"usage":{…,"total_tokens":28,…}}
+
+# Path-based form, same result
+curl -s "$GW/swongpai-vllm/claude-sonnet-5-5/v1/chat/completions" -H "Authorization: Bearer $KEY" …</pre>
+    </details>
+  </div>
+
+  <div class="explanation-full" style="border-left: 4px solid var(--accent); background: var(--orange-light);">
+    <h3>Known Issues of the rsaijp3 External Path (2026-12-24)</h3>
+    <ol class="step-list">
+      <li><strong><span class="code-inline">claude-sonnet-5-6</span> fails on about half of all requests: Praxis cannot translate <span class="code-inline">thinking</span> blocks.</strong> Sonnet 5.6 uses adaptive thinking by default. Called directly, Anthropic returned a <span class="code-inline">thinking</span> content block on 5 of 10 calls. When one comes back, a non-streamed call gets <span class="fail">502</span> <span class="code-inline">{"error":{"message":"unsupported Anthropic response content block \"thinking\""}}</span>, and a streamed call gets HTTP 200, then an SSE error event and <span class="code-inline">[DONE]</span>. No workaround was found. Sending <span class="code-inline">thinking</span> or <span class="code-inline">reasoning_effort</span> gets <span class="fail">400</span> <span class="code-inline">unsupported Chat Completions field … cannot be preserved</span> from the gateway. Anthropic rejects disabled thinking for this model and points to adaptive thinking with <span class="code-inline">output_config.effort: low</span>, which Praxis cannot pass through. The routing overlay has no per-model body injection. In direct samples, <span class="code-inline">claude-sonnet-5-5</span>, <span class="code-inline">claude-opus-5-6</span> and <span class="code-inline">claude-haiku-5-5</span> returned no thinking block (0 of 10 each), and <span class="code-inline">claude-sonnet-5</span> returned one 4 of 4 times. That is why <span class="code-inline">claude-sonnet-5-5</span> was added and is the default model id. No Jira or upstream issue was searched for.</li>
+      <li><strong><span class="code-inline">/v1/messages</span> is not Anthropic-native for an external model.</strong> Praxis reads the body as Chat Completions, translates it to Anthropic Messages, and returns an OpenAI <span class="code-inline">chat.completion</span>. Anthropic-only fields are refused: a top-level <span class="code-inline">system</span> gets <span class="fail">400</span> <span class="code-inline">unsupported Chat Completions field "system" cannot be preserved by Anthropic Messages</span>, and <span class="code-inline">/v1/messages/count_tokens</span> fails the same way. Native Anthropic clients such as Claude Code therefore cannot use the external model directly; use an OpenAI Chat Completions client. This is the opposite of 3.5.2, where <span class="code-inline">/v1/messages</span> to an <span class="code-inline">apiFormat: messages</span> model was a passthrough (translation matrix above), and of the internal model on rsaijp3, where root <span class="code-inline">/v1/messages</span> returns Anthropic-shaped replies (evidence 3 and 6 above).</li>
+      <li><strong><span class="code-inline">/v1/responses</span> is not served for external Anthropic models.</strong> <span class="fail">400</span> <span class="code-inline">unsupported Chat Completions field "input" cannot be preserved by Anthropic Messages</span>. Codex cannot use the external model directly.</li>
+      <li><strong>A short burst of failures after a subscription change.</strong> Just after <span class="code-inline">claude-sonnet-5-5</span> was added to <span class="code-inline">claude-cli-clients</span>, 4 of 20 requests failed with an empty body. Every later request worked.</li>
+      <li><strong>Token counting was not measured for the external path.</strong> The translated replies carry <span class="code-inline">usage.total_tokens</span>, including the <span class="code-inline">chat.completion</span> replies on <span class="code-inline">/v1/messages</span>, so <em>inferred</em>: the wasm shim can debit them, unlike the internal model's Anthropic-shaped <span class="code-inline">/v1/messages</span> replies (<a href="https://redhat.atlassian.net/browse/RHOAIENG-93984">RHOAIENG-93984</a>). Limitador was not read for these calls.</li>
+    </ol>
   </div>
 
   <div class="explanation-full">
