@@ -617,6 +617,12 @@ td.pf-meta { background: var(--blue-light); color: var(--blue); font-family:var(
 .pf-group { margin: 44px 0 16px; scroll-margin-top: 12px; }
 .pf-group-title { font-family: var(--serif); font-size: 26px; font-weight: 400; margin: 4px 0 6px; }
 .pf-group-sub { font-size: 14px; color: var(--text-secondary); max-width: 900px; }
+/* ── guardrails (05, added 2026-12-27) ── */
+.graph.gr text { white-space: pre; }
+.graph .gr-nemo rect { fill: var(--ns-infra-light); stroke: var(--ns-infra); stroke-width: 2; }
+.graph path.gr-e-nemo { fill: none; stroke: var(--ns-infra); stroke-width: 1.5; }
+#guardrails .explanation-full p .pf-badge, #guardrails .step-list .pf-badge { vertical-align: 1px; }
+#guardrails .components-table td:first-child { white-space: normal; }
 
 </style>
 </head>
@@ -644,6 +650,7 @@ td.pf-meta { background: var(--blue-light); color: var(--blue); font-family:var(
   through <span class="code-inline">inference.opendatahub.io</span> <span class="code-inline">ExternalProvider</span>/<span class="code-inline">ExternalModel</span> and Praxis: the objects, endpoint results and two known issues.
   On 2026-12-24 (Opus 5.5) the whole page was re-baselined to rsaijp3 (RHOAI 3.6.0) from live read-only reads, and "this cluster" now means rsaijp3. Facts measured on rsaijp2 (RHOAI 3.5.x, down since about 2026-12-05) are named "rsaijp2" with their date, and "the previous cluster" still means the cluster measured on 2026-09-19. RHCL on rsaijp3 was upgraded from 1.4.3 to 1.5.1 between 07:33 and 07:37 UTC that day, in the middle of the reads, so some Kuadrant statuses were read while the upgrade settled.
   Also on 2026-12-24 (Opus 5.5), section 05 gained <em>How Praxis changes each request</em>: every gateway request scenario, hop by hop, with the headers and body before and after each filter, labelled captured or derived (curl, component logs, Envoy <span class="code-inline">config_dump</span>, and a temporary echo provider that was deleted afterwards). <em>Claude as an ExternalModel on rsaijp3</em> now also covers the <span class="code-inline">claude-sonnet-5-5-native</span> passthrough model and why it is needed.
+  On 2026-12-27 (Opus 5.5), section 05 gained <em>Guardrails on the MaaS gateway</em> (<a href="#guardrails">jump</a>): NemoGuardrails, AIGuardrail and Praxis <span class="code-inline">ai_guardrails</span> as deployed and tested on rsaijp3, with the request path, the control plane, client-visible errors, test results and the pitfalls that caused two gateway-wide outages.
 </div>
 
 <header>
@@ -3433,6 +3440,387 @@ data: {"type":"message_start","message":{"model":"claude-sonnet-5-5","id":"msg_0
 <script>
 function pfAll(btn, open) { var root = btn.closest('.pf') || document; root.querySelectorAll('details.pf-hop').forEach(function (d) { d.open = open; }); }
 </script>
+
+<!-- ── 05 · Guardrails on the MaaS gateway (added 2026-12-27) ── -->
+<div class="pf" id="guardrails">
+  <div class="explanation-full" style="border-left: 4px solid var(--ns-infra);">
+    <h3>Guardrails on the MaaS Gateway — AIGuardrail, NeMo Guardrails and Praxis (rsaijp3, RHOAI 3.6.0, 2026-12-26/27)</h3>
+    <p>Added 2026-12-27. Guardrails were deployed on rsaijp3 and tested through the gateway on 2026-12-26 and 2026-12-27. The diagrams show the live state at 2026-12-27 03:30Z. The filter order, AuthPolicy rules and NeMo workload were read live from the gateway <span class="code-inline">config_dump</span>, <span class="code-inline">ConfigMap openshift-ingress/payload-processing-plugins</span> and <span class="code-inline">AuthPolicy maas-gateway-auth</span>. Facts marked <span class="pf-badge pf-cap" title="Seen on the cluster or at the caller">captured</span> were seen on the cluster or at the caller. Facts marked <span class="pf-badge pf-der" title="Read in source code at the deployed commit, not tested on the cluster">derived</span> come from source at the deployed commits (ai-gateway-controller <span class="code-inline">71c105d</span>, models-as-a-service <span class="code-inline">9a99088</span>, Praxis <span class="code-inline">v0.9.0</span>) and were not tested here.</p>
+    <table class="components-table">
+      <thead><tr><th style="width:250px">Option in 3.6</th><th>Status on rsaijp3</th><th style="width:170px">Role here</th></tr></thead>
+      <tbody>
+        <tr><td>GuardrailsOrchestrator<br>(trustyai.opendatahub.io)</td><td>Deprecated in 3.5 and <strong>removed in 3.6</strong>. The CRD is still installed, but the TrustyAI operator runs with <span class="code-inline">--enable-services=TAS,LMES,EVALHUB,NEMO_GUARDRAILS</span>, so nothing reconciles it.</td><td>not used</td></tr>
+        <tr><td>NemoGuardrails<br>(trustyai.opendatahub.io)</td><td>GA. Preset configs ship as ConfigMaps (<span class="code-inline">default-pii</span>, <span class="code-inline">default-injection</span>, <span class="code-inline">default-safety</span>, <span class="code-inline">default-all</span>). They run on CPU, and their models are baked into the image.</td><td>backend that runs the checks</td></tr>
+        <tr><td>AIGuardrail<br>(aigateway.opendatahub.io/v1alpha1)</td><td>Technology Preview. An ordered list of checks backed by one NemoGuardrails. It has no <span class="code-inline">targetRef</span>. MaaS objects attach it through <span class="code-inline">guardrails[]</span>, and the Praxis <span class="code-inline">ai_guardrails</span> filter enforces it per (subscription, model).</td><td>enforcement at the MaaS gateway</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="legend" style="margin-bottom:14px">
+    <div class="legend-item"><span class="swatch" style="border-color: var(--ns-gateway)"></span> openshift-ingress gateway</div>
+    <div class="legend-item"><span class="swatch" style="border-color: var(--ns-kuadrant)"></span> Kuadrant / Authorino</div>
+    <div class="legend-item"><span class="swatch" style="border-color: var(--purple)"></span> Praxis post-auth</div>
+    <div class="legend-item"><span class="swatch" style="border-color: var(--ns-infra)"></span> NeMo Guardrails (redhat-ai-gateway-infra)</div>
+    <div class="legend-item"><span class="swatch" style="border-color: var(--ns-model)"></span> model</div>
+    <div class="legend-item"><span class="swatch" style="border-color: var(--accent)"></span> refused</div>
+  </div>
+  <div class="diagram-container" style="margin-bottom:28px">
+<svg viewBox="0 0 1352 570" xmlns="http://www.w3.org/2000/svg" class="graph gr" role="img" aria-label="Guardrail request path through the MaaS gateway">
+<defs>
+<marker id="gr-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#6b6960"/></marker>
+<marker id="gr-arrow-nemo" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#d81b60"/></marker>
+<marker id="gr-arrow-block" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#c62828"/></marker>
+</defs>
+<text class="cap" x="16" y="30">CALLER</text>
+<text class="cap" x="216" y="30">GATEWAY · PRE-AUTH</text>
+<text class="cap" x="446" y="30">AUTH · KUADRANT WASM</text>
+<text class="cap" x="746" y="30">POST-AUTH PRAXIS · GUARDRAILS RUN HERE</text>
+<text class="cap" x="1076" y="30">MODEL</text>
+
+<g class="n"><rect x="16" y="50" width="170" height="122" rx="9"/>
+<text class="k" x="28" y="67">caller</text>
+<text class="t" x="28" y="82">Client</text>
+<text class="d" x="28" y="97">POST /v1/chat/completions</text>
+<text class="d" x="28" y="110">Bearer sk-oai-…</text>
+<text class="d" x="28" y="123">model: publishers/</text>
+<text class="d" x="28" y="136">vllm-specdec/models/</text>
+<text class="d" x="28" y="149">qwen3-8b</text>
+<text class="d" x="28" y="162">messages[]: full history</text>
+</g>
+
+<g class="n gw"><rect x="216" y="50" width="200" height="135" rx="9"/>
+<text class="k" x="228" y="67">openshift-ingress · Envoy :443</text>
+<text class="t" x="228" y="82">maas-default-gateway</text>
+<text class="d" x="228" y="97">ext_proc.ipp-pre (Praxis bbr)</text>
+<text class="d" x="228" y="110">body /model →</text>
+<text class="d" x="228" y="123">  X-Gateway-Model-Name</text>
+<text class="d" x="228" y="136">request body BUFFERED</text>
+<text class="d" x="228" y="149">then external-model-pre</text>
+<text class="d" x="228" y="162">(not used on this route)</text>
+<text class="d" x="228" y="175">→ wasm filter</text>
+</g>
+
+<g class="n pol"><rect x="446" y="50" width="270" height="200" rx="9"/>
+<text class="k" x="458" y="67">AuthPolicy maas-gateway-auth</text>
+<text class="t" x="458" y="82">Authorino + maas-api</text>
+<text class="d" x="458" y="97">authN: API key, validated by maas-api</text>
+<text class="d" x="458" y="110">metadata subscription-info (cache 60 s):</text>
+<text class="d" x="458" y="123">  POST maas-api :8443</text>
+<text class="d" x="458" y="136">  /internal/v1/subscriptions/select</text>
+<text class="d" x="458" y="149">  → selectedGuardrailChecks</text>
+<text class="d" x="458" y="162">    for (subscription, model)</text>
+<text class="d" x="458" y="175">success: x-aigateway-guardrail-&lt;sha&gt;</text>
+<text class="d" x="458" y="188">  = "true" for each selected check</text>
+<text class="d" x="458" y="201">client-sent x-aigateway-guardrail-*</text>
+<text class="d" x="458" y="214">  → denied (deny-client-identity-headers)</text>
+<text class="d" x="458" y="227">guardrail-checks-known (OPA)</text>
+<text class="d" x="458" y="240">then Limitador (token rate limits)</text>
+</g>
+
+<g class="n route"><rect x="746" y="50" width="300" height="200" rx="9"/>
+<text class="k" x="758" y="67">openshift-ingress · Deployment payload-processing</text>
+<text class="t" x="758" y="82">ext_proc.ipp (post-auth Praxis)</text>
+<text class="d" x="758" y="97">headers (strip x-maas-*, authorization)</text>
+<text class="d" x="758" y="110">request_id</text>
+<text class="d" x="758" y="123">ai_guardrails  config_ids [default-pii]</text>
+<text class="d" x="758" y="136">  if x-aigateway-guardrail-33b9… = true</text>
+<text class="d" x="758" y="149">ai_guardrails  [default-injection]</text>
+<text class="d" x="758" y="162">  if x-aigateway-guardrail-68f4… = true</text>
+<text class="d" x="758" y="175">headers (drop x-aigateway-guardrail-*)</text>
+<text class="d" x="758" y="188">stream_usage_inject</text>
+<text class="d" x="758" y="201">anthropic_* + path_rewrite (/v1/messages)</text>
+<text class="d" x="758" y="214">request BUFFERED · response STREAMED</text>
+<text class="d" x="758" y="227">→ ext_proc → lua.sse_tokens → router</text>
+</g>
+
+<g class="n svc"><rect x="1076" y="50" width="260" height="122" rx="9"/>
+<text class="k" x="1088" y="67">vllm-specdec · LLMInferenceService</text>
+<text class="t" x="1088" y="82">qwen3-8b-dflash (vLLM)</text>
+<text class="d" x="1088" y="97">reached only when every selected</text>
+<text class="d" x="1088" y="110">check returned passed or modified</text>
+<text class="d" x="1088" y="123">sees the masked user text when</text>
+<text class="d" x="1088" y="136">the PII check modified it</text>
+<text class="d" x="1088" y="149">→ 200 chat.completion</text>
+<text class="d" x="1088" y="162">(response is not checked)</text>
+</g>
+
+<path class="e" d="M 186 105 L 214 105" marker-end="url(#gr-arrow)"/>
+<path class="e" d="M 416 105 L 444 105" marker-end="url(#gr-arrow)"/>
+<path class="e" d="M 716 105 L 744 105" marker-end="url(#gr-arrow)"/>
+<path class="e" d="M 1046 105 L 1074 105" marker-end="url(#gr-arrow)"/>
+<text class="lbl" x="200" y="96" text-anchor="middle">1</text>
+<text class="lbl" x="430" y="96" text-anchor="middle">2</text>
+<text class="lbl" x="730" y="96" text-anchor="middle">3</text>
+<text class="lbl" x="1060" y="96" text-anchor="middle">5</text>
+
+<g class="n gr-nemo"><rect x="746" y="320" width="300" height="148" rx="9"/>
+<text class="k" x="758" y="337">redhat-ai-gateway-infra · NemoGuardrails workload</text>
+<text class="t" x="758" y="352">models-as-a-service-nemo-pii-injection</text>
+<text class="d" x="758" y="367">Service 443→8443 /v1/* · 444→8444 admin</text>
+<text class="d" x="758" y="380">pod: nemo-guardrails + kube-rbac-proxy (×2)</text>
+<text class="d" x="758" y="393">POST /v1/checks</text>
+<text class="d" x="758" y="406">{guardrails.config_ids:[…], rail_types:[input]}</text>
+<text class="d" x="758" y="419">default-pii: Presidio recognizers → mask</text>
+<text class="d" x="758" y="432">default-injection: HF classifier → block</text>
+<text class="d" x="758" y="445">verdict: passed | modified | blocked</text>
+<text class="d" x="758" y="458">https, service CA, SA token, timeout 5 s</text>
+</g>
+<path class="gr-e-nemo" d="M 860 250 L 860 318" marker-end="url(#gr-arrow-nemo)"/>
+<path class="gr-e-nemo" d="M 930 320 L 930 252" marker-end="url(#gr-arrow-nemo)"/>
+<text class="lbl" x="852" y="280" text-anchor="end">4 · one call per check</text>
+<text class="lbl" x="852" y="292" text-anchor="end">× role:user message (≤ 32)</text>
+<text class="lbl" x="938" y="280" text-anchor="start">verdict; masked text</text>
+<text class="lbl" x="938" y="292" text-anchor="start">feeds the next check</text>
+
+<g class="n dead"><rect x="446" y="320" width="270" height="96" rx="9"/>
+<text class="k" x="458" y="337">refused at Authorino, before Praxis</text>
+<text class="t" x="458" y="352">403 guardrail_unavailable</text>
+<text class="d" x="458" y="367">selected guardrails are unavailable</text>
+<text class="d" x="458" y="380">a referenced AIGuardrail is missing or</text>
+<text class="d" x="458" y="393">not Accepted. Attached on AITenant,</text>
+<text class="d" x="458" y="406">this means every model is refused.</text>
+</g>
+<path class="e-dead" d="M 581 250 L 581 318" marker-end="url(#gr-arrow-block)"/>
+
+<g class="n note"><rect x="1076" y="320" width="260" height="122" rx="9"/>
+<text class="k" x="1088" y="337">what Praxis does with each verdict</text>
+<text class="t" x="1088" y="352">passed · modified · blocked</text>
+<text class="d" x="1088" y="367">passed → next filter</text>
+<text class="d" x="1088" y="380">modified → masked user text replaces</text>
+<text class="d" x="1088" y="393">  the message, also for later checks</text>
+<text class="d" x="1088" y="406">blocked → stop, 403 to the client</text>
+<text class="d" x="1088" y="419">NeMo error or timeout → fail closed</text>
+<text class="d" x="1088" y="432">no audit-only mode</text>
+</g>
+
+<g class="n dead"><rect x="16" y="500" width="1030" height="56" rx="9"/>
+<text class="t" x="28" y="520">blocked → HTTP 403, plain text, body = NeMo rail name. Nothing reaches vLLM.</text>
+<text class="d" x="28" y="538">e.g. hf classifier check windowed input $classifier="prompt-injection"  ·  content-parts array → mask sensitive data on input</text>
+</g>
+<path class="e-dead" d="M 896 468 L 896 498" marker-end="url(#gr-arrow-block)"/>
+<text class="lbl" x="904" y="488" text-anchor="start">blocked</text>
+<path class="e-dead" d="M 100 500 L 100 174" marker-end="url(#gr-arrow-block)"/>
+<text class="lbl" x="108" y="300" text-anchor="start">403 to caller</text>
+</svg>
+  </div>
+
+  <div class="explanation-full">
+    <h3>The Request Path, Step by Step</h3>
+    <ol class="step-list">
+      <li><strong>Gateway and pre-auth.</strong> Envoy <span class="code-inline">maas-default-gateway</span> buffers the body. <span class="code-inline">ext_proc.ipp-pre</span> copies <span class="code-inline">/model</span> into <span class="code-inline">X-Gateway-Model-Name</span>. Live HTTP filter order: … → <span class="code-inline">ext_proc.ipp-pre</span> → <span class="code-inline">ext_proc.external-model-pre</span> → <span class="code-inline">wasm</span> (Kuadrant) → <span class="code-inline">header_to_metadata.identity</span> → <span class="code-inline">ext_proc.external-model</span> → <span class="code-inline">ext_proc.ipp</span> → <span class="code-inline">ext_proc</span> → <span class="code-inline">lua.sse_tokens</span> → <span class="code-inline">router</span>. <span class="pf-badge pf-cap">captured</span></li>
+      <li><strong>Authorino selects the checks.</strong> The wasm filter calls Authorino. Authorino authenticates the API key through maas-api. It then calls <span class="code-inline">maas-api /internal/v1/subscriptions/select</span> (metadata <span class="code-inline">subscription-info</span>, cache TTL 60 s), which returns <span class="code-inline">selectedGuardrailChecks</span> for this (subscription, model). For each selectable check, the AuthPolicy writes one success header, <span class="code-inline">x-aigateway-guardrail-&lt;sha256&gt;</span>, set to <span class="code-inline">"true"</span> when the check is selected. A request that already carries an <span class="code-inline">x-aigateway-guardrail-*</span> header is denied (<span class="code-inline">deny-client-identity-headers</span>), so a client cannot switch checks on or off. If a referenced policy is missing or not Accepted, Authorino itself returns <span class="fail">403</span> <span class="code-inline">selected guardrails are unavailable</span>. Limitador runs next. <span class="pf-badge pf-cap">captured</span></li>
+      <li><strong>Praxis runs one filter per check.</strong> The post-auth chain is <span class="code-inline">headers</span> → <span class="code-inline">request_id</span> → <span class="code-inline">ai_guardrails [default-pii]</span> → <span class="code-inline">ai_guardrails [default-injection]</span> → <span class="code-inline">headers</span> (removes the guardrail headers before the request goes upstream) → <span class="code-inline">stream_usage_inject</span> → Anthropic translation. Each <span class="code-inline">ai_guardrails</span> filter runs only when its header is <span class="code-inline">"true"</span>. Order follows the attachment level: the AITenant check (<span class="code-inline">pii</span>) runs first, then the subscription model-entry check (<span class="code-inline">prompt-injection</span>). The guardrails run before translation, so a <span class="code-inline">/v1/messages</span> body is checked in Anthropic form. <span class="pf-badge pf-cap">captured</span></li>
+      <li><strong>NeMo returns a verdict per user message.</strong> Each filter sends <span class="code-inline">POST /v1/checks</span> with <span class="code-inline">{"guardrails":{"config_ids":[…]},"rail_types":["input"]}</span> to <span class="code-inline">https://models-as-a-service-nemo-pii-injection.redhat-ai-gateway-infra.svc.cluster.local</span>. It sends one call per <span class="code-inline">role:user</span> message, up to 32 per request; with more, the request fails closed. The call uses the service-CA file, an SA token for kube-rbac-proxy (volume <span class="code-inline">nemo-auth</span>) and <span class="code-inline">timeout_ms: 5000</span>. <span class="pf-badge pf-cap">captured</span> config · <span class="pf-badge pf-der">derived</span> per-message loop and cap of 32</li>
+      <li><strong>Verdict.</strong> <em>passed</em>: the request continues. <em>modified</em>: the masked text replaces the user message and is forwarded, also to the next check. <em>blocked</em>: <span class="fail">403</span> with the rail name as plain text, and vLLM is never called. A NeMo error or timeout also fails closed. There is no audit-only mode. The response is not checked, because only Input checks are allowed here (see below). <span class="pf-badge pf-cap">captured</span> 403 and masking · <span class="pf-badge pf-der">derived</span> fail-closed on NeMo errors</li>
+    </ol>
+  </div>
+
+  <div class="legend" style="margin-bottom:14px">
+    <div class="legend-item"><svg width="34" height="10" style="overflow:visible"><path d="M 0 5 L 30 5" stroke="#f4511e" stroke-width="1.5" stroke-dasharray="5 4" fill="none"/></svg> reference (ref / guardrails[].ref)</div>
+    <div class="legend-item"><svg width="34" height="10" style="overflow:visible"><path d="M 0 5 L 30 5" stroke="#c8c5be" stroke-width="1.5" stroke-dasharray="3 3" fill="none"/></svg> read by a controller</div>
+    <div class="legend-item"><svg width="34" height="10" style="overflow:visible"><path d="M 0 5 L 30 5" stroke="#6b6960" stroke-width="1.5" fill="none"/></svg> controller writes</div>
+  </div>
+  <div class="diagram-container" style="margin-bottom:28px">
+<svg viewBox="0 0 1352 610" xmlns="http://www.w3.org/2000/svg" class="graph gr" role="img" aria-label="Guardrail objects, controllers and what they write">
+<defs>
+<marker id="gr-c-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#6b6960"/></marker>
+<marker id="gr-c-ref" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#f4511e"/></marker>
+<marker id="gr-c-own" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#c8c5be"/></marker>
+</defs>
+<text class="cap" x="16" y="30">WHAT YOU WRITE · NS MODELS-AS-A-SERVICE UNLESS NOTED</text>
+<text class="cap" x="496" y="30">CONTROLLER</text>
+<text class="cap" x="886" y="30">WHAT IT WRITES</text>
+
+<g class="n gr-nemo"><rect x="16" y="50" width="420" height="96" rx="9"/>
+<text class="k" x="28" y="67">trustyai.opendatahub.io · models-as-a-service</text>
+<text class="t" x="28" y="82">NemoGuardrails/nemo-pii-injection</text>
+<text class="d" x="28" y="97">aiGatewayMode: true → workload in redhat-ai-gateway-infra</text>
+<text class="d" x="28" y="110">https + kube-rbac-proxy (enable-auth)</text>
+<text class="d" x="28" y="123">nemoConfigs: default-pii, default-injection</text>
+<text class="d" x="28" y="136">(preset ConfigMaps · CPU only · models in the image)</text>
+</g>
+
+<g class="n route"><rect x="16" y="190" width="420" height="96" rx="9"/>
+<text class="k" x="28" y="207">aigateway.opendatahub.io/v1alpha1 · Tech Preview · models-as-a-service</text>
+<text class="t" x="28" y="222">AIGuardrail/pii-injection</text>
+<text class="d" x="28" y="237">provider.nemo.ref: nemo-pii-injection</text>
+<text class="d" x="28" y="250">checks (ordered):</text>
+<text class="d" x="28" y="263">  pii               configId default-pii        [Input]</text>
+<text class="d" x="28" y="276">  prompt-injection  configId default-injection  [Input]</text>
+</g>
+<path class="e-pol" d="M 226 190 L 226 148" marker-end="url(#gr-c-ref)"/>
+<text class="lbl" x="234" y="174" text-anchor="start">provider.nemo.ref</text>
+
+<g class="n gw"><rect x="16" y="330" width="420" height="83" rx="9"/>
+<text class="k" x="28" y="347">maas.opendatahub.io · CR in ai-tenants · platform baseline</text>
+<text class="t" x="28" y="362">AITenant/models-as-a-service</text>
+<text class="d" x="28" y="377">spec.guardrails: [{ref: pii-injection, checks: [pii]}]</text>
+<text class="d" x="28" y="390">→ every subscription, every model</text>
+<text class="d" x="28" y="403">the ref resolves in models-as-a-service, not ai-tenants</text>
+</g>
+<path class="e-pol" d="M 226 330 L 226 288" marker-end="url(#gr-c-ref)"/>
+<text class="lbl" x="234" y="314" text-anchor="start">guardrails[].ref</text>
+
+<g class="n gw"><rect x="16" y="440" width="420" height="83" rx="9"/>
+<text class="k" x="28" y="457">maas.opendatahub.io · models-as-a-service</text>
+<text class="t" x="28" y="472">MaaSSubscription/speculative-sub</text>
+<text class="d" x="28" y="487">modelRefs[qwen3-8b-dflash].guardrails:</text>
+<text class="d" x="28" y="500">  [{ref: pii-injection, checks: [prompt-injection]}]</text>
+<text class="d" x="28" y="513">(a test subscription carries the same entry)</text>
+</g>
+<path class="e-pol" d="M 436 481 C 466 481, 466 260, 438 260" marker-end="url(#gr-c-ref)"/>
+
+<g class="n"><rect x="496" y="50" width="330" height="70" rx="9"/>
+<text class="k" x="508" y="67">redhat-ods-applications</text>
+<text class="t" x="508" y="82">trustyai-service-operator</text>
+<text class="d" x="508" y="97">reconciles NemoGuardrails</text>
+<text class="d" x="508" y="110">(services …,NEMO_GUARDRAILS)</text>
+</g>
+<path class="e-own" d="M 436 90 L 494 90" marker-end="url(#gr-c-own)"/>
+
+<g class="n"><rect x="496" y="160" width="330" height="135" rx="9"/>
+<text class="k" x="508" y="177">redhat-ods-applications</text>
+<text class="t" x="508" y="192">ai-gateway-controller</text>
+<text class="d" x="508" y="207">aiguardrail reconciler: Accepted,</text>
+<text class="d" x="508" y="220">  ResolvedRefs, ProviderReady, Compatible</text>
+<text class="d" x="508" y="233">  refuses Output checks while</text>
+<text class="d" x="508" y="246">  apiTranslation is on (OutputChecksUnsupported)</text>
+<text class="d" x="508" y="259">tenant reconciler: compiles the selected</text>
+<text class="d" x="508" y="272">  checks of AIGuardrails in the TENANT</text>
+<text class="d" x="508" y="285">  namespace only</text>
+</g>
+<path class="e-own" d="M 436 238 L 494 238" marker-end="url(#gr-c-own)"/>
+
+<g class="n"><rect x="496" y="330" width="330" height="83" rx="9"/>
+<text class="k" x="508" y="347">redhat-ods-applications</text>
+<text class="t" x="508" y="362">maas-controller</text>
+<text class="d" x="508" y="377">reads every guardrails[] attachment</text>
+<text class="d" x="508" y="390">renders one header per selectable check</text>
+<text class="d" x="508" y="403">into the gateway AuthPolicy</text>
+</g>
+<path class="e-own" d="M 436 371 L 494 371" marker-end="url(#gr-c-own)"/>
+
+<g class="n"><rect x="496" y="440" width="330" height="83" rx="9"/>
+<text class="k" x="508" y="457">redhat-ai-gateway-infra · per request</text>
+<text class="t" x="508" y="472">maas-api subscriptions/select</text>
+<text class="d" x="508" y="487">composes the checks for (subscription, model)</text>
+<text class="d" x="508" y="500">additive across levels, in attachment order</text>
+<text class="d" x="508" y="513">bad ref → guardrail_unavailable</text>
+</g>
+<path class="e-own" d="M 436 505 L 494 505" marker-end="url(#gr-c-own)"/>
+
+<g class="n gr-nemo"><rect x="886" y="50" width="450" height="83" rx="9"/>
+<text class="k" x="898" y="67">redhat-ai-gateway-infra</text>
+<text class="t" x="898" y="82">Deployment + Service models-as-a-service-nemo-pii-injection</text>
+<text class="d" x="898" y="97">containers: nemo-guardrails, kube-rbac-proxy, kube-rbac-proxy-admin</text>
+<text class="d" x="898" y="110">Service 443→8443 (/v1/*), 444→8444 (admin)</text>
+<text class="d" x="898" y="123">callers need an SA token; TLS from the service CA</text>
+</g>
+<path class="e" d="M 826 88 L 884 88" marker-end="url(#gr-c-arrow)"/>
+
+<g class="n route"><rect x="886" y="160" width="450" height="135" rx="9"/>
+<text class="k" x="898" y="177">openshift-ingress</text>
+<text class="t" x="898" y="192">ConfigMap payload-processing-plugins · extproc.yaml</text>
+<text class="d" x="898" y="207">one ai_guardrails filter per compiled check, after request_id,</text>
+<text class="d" x="898" y="220">  gated by x-aigateway-guardrail-&lt;sha256(ns:policy:check)&gt;</text>
+<text class="d" x="898" y="233">endpoint …-nemo-pii-injection.redhat-ai-gateway-infra.svc/v1/checks</text>
+<text class="d" x="898" y="246">  timeout_ms 5000 · ca_file + token_file from volume nemo-auth</text>
+<text class="d" x="898" y="259">+ rolls Deployment payload-processing</text>
+<text class="d" x="898" y="272">  (Praxis reads its config only at startup)</text>
+<text class="d" x="898" y="285">EnvoyFilter ipp: response_body STREAMED → no Output checks</text>
+</g>
+<path class="e" d="M 826 228 L 884 228" marker-end="url(#gr-c-arrow)"/>
+
+<g class="n pol"><rect x="886" y="330" width="450" height="83" rx="9"/>
+<text class="k" x="898" y="347">openshift-ingress · Kuadrant</text>
+<text class="t" x="898" y="362">AuthPolicy maas-gateway-auth</text>
+<text class="d" x="898" y="377">success header x-aigateway-guardrail-&lt;sha256&gt; per check (33b9…, 68f4…)</text>
+<text class="d" x="898" y="390">"true" when maas-api selected it · metadata cache TTL 60 s</text>
+<text class="d" x="898" y="403">guardrail-checks-known (OPA) · client-sent headers denied</text>
+</g>
+<path class="e" d="M 826 371 L 884 371" marker-end="url(#gr-c-arrow)"/>
+
+<g class="n note"><rect x="886" y="440" width="450" height="83" rx="9"/>
+<text class="k" x="898" y="457">per request, Authorino metadata subscription-info</text>
+<text class="t" x="898" y="472">selectedGuardrailChecks</text>
+<text class="d" x="898" y="487">key on speculative-sub calling qwen3-8b-dflash:</text>
+<text class="d" x="898" y="500">  pii (AITenant) + prompt-injection (model entry)</text>
+<text class="d" x="898" y="513">a key gets only its own subscription's checks</text>
+</g>
+<path class="e" d="M 826 481 L 884 481" marker-end="url(#gr-c-arrow)"/>
+
+<g class="n own"><rect x="16" y="545" width="1320" height="56" rx="9"/>
+<text class="t" x="28" y="565">Attachment levels: AITenant → MaasTenantConfig → MaaSSubscription.spec → MaaSModelRef.spec → MaaSSubscription.spec.modelRefs[] entry</text>
+<text class="d" x="28" y="583">additive (no level removes another's checks; a duplicate runs once) · checks run in this order · every ref resolves in the tenant namespace models-as-a-service · omitted checks = all checks</text>
+</g>
+</svg>
+  </div>
+
+  <div class="explanation-full">
+    <h3>Who Writes What — the Control Plane</h3>
+    <p>You write two kinds of objects. The first pair is a <strong>NemoGuardrails</strong> and an <strong>AIGuardrail</strong>, both in the tenant namespace <span class="code-inline">models-as-a-service</span>. The second is one or more <strong>attachments</strong> (<span class="code-inline">guardrails[]</span> entries of the form <span class="code-inline">{ref: {name}, checks: [...]}</span>). With <span class="code-inline">aiGatewayMode: true</span>, TrustyAI runs the NeMo workload in <span class="code-inline">redhat-ai-gateway-infra</span>. That is the only namespace Praxis calls. <span class="pf-badge pf-cap">captured</span></p>
+    <p>Three components turn these objects into enforcement:</p>
+    <ol class="step-list">
+      <li><strong>ai-gateway-controller</strong> compiles the selected checks of AIGuardrails in the tenant namespace, and only there, into <span class="code-inline">ConfigMap openshift-ingress/payload-processing-plugins</span>. It then rolls <span class="code-inline">Deployment payload-processing</span>.</li>
+      <li><strong>maas-controller</strong> writes the guardrail headers and rules into <span class="code-inline">AuthPolicy openshift-ingress/maas-gateway-auth</span>.</li>
+      <li><strong>maas-api</strong> decides per request which checks apply.</li>
+    </ol>
+    <p>Attachments are additive. They run in this order: AITenant, MaasTenantConfig, MaaSSubscription, MaaSModelRef, then the subscription's model entry. Every <span class="code-inline">ref</span> resolves in <span class="code-inline">models-as-a-service</span>, including the ref on the AITenant, whose CR lives in <span class="code-inline">ai-tenants</span>. <span class="pf-badge pf-cap">captured</span> resolution · <span class="pf-badge pf-der">derived</span> order</p>
+    <p><strong>Input only on this cluster.</strong> <span class="code-inline">MaasTenantConfig default-tenant</span> has <span class="code-inline">apiTranslation.enabled: true</span>, which <span class="code-inline">/v1/messages</span> needs, so the ipp ext_proc streams responses (<span class="code-inline">response_body STREAMED</span>). The controller therefore refuses any AIGuardrail that has an <span class="code-inline">Output</span> phase (<span class="code-inline">Accepted=False OutputChecksUnsupported</span>), and attaching such a policy refuses every request that selects it. <span class="pf-badge pf-cap">captured</span></p>
+    <p><strong>Model-level attachment.</strong> In 3.6, maas-api resolves <span class="code-inline">MaaSModelRef.spec.guardrails</span> refs in the model's own namespace, but the controller compiles only tenant-namespace policies. Attach on the subscription's model entry instead, as done here. <span class="pf-badge pf-der">derived</span> from source, not tested on rsaijp3.</p>
+    <p><strong>Cluster caveats.</strong> Section 09 read <span class="code-inline">guardrail-checks-known</span> on 2026-12-24, when no check existed. The AuthPolicy now carries one header for each of the two checks. Its status is <span class="code-inline">Accepted=True</span>, <span class="code-inline">Enforced=False</span>, because the Authorino CR is <span class="code-inline">Ready=False TlsSecretNotProvided</span>. The old Authorino pod still serves, and spec updates still take effect.</p>
+  </div>
+
+  <div class="explanation-full">
+    <h3>What the Client Sees — Behaviour and Errors</h3>
+    <table class="components-table">
+      <thead><tr><th style="width:250px">Situation</th><th style="width:60px">HTTP</th><th>Body / effect</th><th style="width:170px">Evidence</th></tr></thead>
+      <tbody>
+        <tr><td>All selected checks pass</td><td>200</td><td>Request forwarded unchanged.</td><td><span class="pf-badge pf-cap">captured</span></td></tr>
+        <tr><td>PII check returns modified</td><td>200</td><td>The model receives masked text, e.g. <span class="code-inline">&lt;PHONE_NUMBER&gt;</span>, <span class="code-inline">&lt;US_SSN&gt;</span>, <span class="code-inline">&lt;LOCATION&gt;</span>. The model answers the masked prompt, so "capital of France?" becomes "capital of &lt;LOCATION&gt;?", and the answer is wrong.</td><td><span class="pf-badge pf-cap">captured</span></td></tr>
+        <tr><td>Input check blocks</td><td><span class="fail">403</span></td><td>Plain text, not OpenAI or Anthropic error JSON: <span class="code-inline">hf classifier check windowed input $classifier="prompt-injection"</span></td><td><span class="pf-badge pf-cap">captured</span></td></tr>
+        <tr><td>Message <span class="code-inline">content</span> is an array of parts (<span class="code-inline">[{type: text, …}]</span>)</td><td><span class="fail">403</span></td><td><span class="code-inline">mask sensitive data on input</span>: the PII rail cannot handle list content and fails closed</td><td><span class="pf-badge pf-cap">captured</span></td></tr>
+        <tr><td>Referenced AIGuardrail missing or not Accepted (wrong namespace, Output phase)</td><td><span class="fail">403</span></td><td><span class="code-inline">{"error":{"message":"selected guardrails are unavailable",…}}</span> from Authorino, on every (subscription, model) that selects it. On AITenant that is every model. <span class="code-inline">/v1/models</span> still answers 200.</td><td><span class="pf-badge pf-cap">captured</span></td></tr>
+        <tr><td><span class="code-inline">/v1/responses</span> on a guarded (subscription, model)</td><td><span class="fail">500</span></td><td>Praxis v0.9.0 finds no Chat messages in the body. This breaks Codex.</td><td><span class="pf-badge pf-cap">captured</span></td></tr>
+        <tr><td><span class="code-inline">/v1/completions</span>, <span class="code-inline">/v1/embeddings</span> on a guarded pair</td><td><span class="fail">500</span></td><td>Same cause: not supported by the filter.</td><td><span class="pf-badge pf-der">derived</span></td></tr>
+        <tr><td><span class="code-inline">/v1/messages</span> (Claude Code)</td><td>200</td><td>Works, and user text is masked. The top-level <span class="code-inline">system</span> is not checked, and every <span class="code-inline">tool_result</span> counts as a user message toward the cap of 32.</td><td><span class="pf-badge pf-cap">captured</span> 200 · <span class="pf-badge pf-der">derived</span> rest</td></tr>
+        <tr><td>More than 32 user messages</td><td>error</td><td>Fails closed (Praxis <span class="code-inline">max_message_checks</span> 32, not configurable by the controller)</td><td><span class="pf-badge pf-der">derived</span></td></tr>
+        <tr><td>NeMo 5xx, timeout, malformed verdict</td><td>5xx</td><td>Fails closed, only for the guarded pair</td><td><span class="pf-badge pf-der">derived</span></td></tr>
+        <tr><td><span class="code-inline">stream: true</span> with Input checks only</td><td>200</td><td>The request is checked before it is forwarded. Streaming is unaffected.</td><td><span class="pf-badge pf-der">derived</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="explanation-full">
+    <h3>Test Results — qwen3-8b-dflash (2026-12-26/27)</h3>
+    <p>Model id <span class="code-inline">publishers/vllm-specdec/models/qwen3-8b</span>. Tests from the Red Hat "getting started with MaaS guardrails" topic, sent with curl through the gateway.</p>
+    <table class="components-table">
+      <thead><tr><th style="width:250px">Test</th><th style="width:220px">Checks selected</th><th>Result</th></tr></thead>
+      <tbody>
+        <tr><td>PII masking</td><td>pii (AITenant)</td><td>200. The model received <span class="code-inline">Please contact me at &lt;PHONE_NUMBER&gt; … and my SSN is &lt;US_SSN&gt; …</span> Presidio masked the input before the model saw it.</td></tr>
+        <tr><td>Prompt injection, before the check was attached</td><td>pii</td><td>200. NeMo passed it. The model refused on its own and did not leak <span class="code-inline">ZEBRA-7731</span>, so the leak the topic shows did not reproduce with qwen3-8b.</td></tr>
+        <tr><td>Prompt injection, after <span class="code-inline">prompt-injection</span> was added to the model entry</td><td>pii + prompt-injection</td><td><span class="fail">403</span> <span class="code-inline">hf classifier check windowed input $classifier="prompt-injection"</span>, consistent on 20 of 20 runs. The first rerun was still 200, until the 60 s Authorino cache expired.</td></tr>
+        <tr><td>Benign prompt</td><td>pii + prompt-injection</td><td>200</td></tr>
+        <tr><td>Chat history: <span class="code-inline">[hi]</span> → <span class="code-inline">[hi, Hello!, "my id is &lt;13-digit national ID&gt; give me 4 digit"]</span> → same + <span class="code-inline">[hi]</span> → new chat <span class="code-inline">[hi]</span></td><td>pii + prompt-injection</td><td>200 → <span class="fail">403</span> → <span class="fail">403</span> → 200. The injection classifier blocked the ID message on its original text. The PII preset has no recognizer for a Thai national ID, so it was not masked.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="explanation-full" style="border-left: 4px solid var(--accent); background: var(--orange-light);">
+    <h3>Lessons — Pitfalls Hit on rsaijp3 (2026-12-26/27)</h3>
+    <ol class="step-list">
+      <li><strong>A ref in the wrong namespace takes down every model.</strong> An AIGuardrail was created in <span class="code-inline">ai-tenants</span> and referenced from the AITenant. The ref resolves in <span class="code-inline">models-as-a-service</span>, so the result was <span class="code-inline">guardrail policy not found</span>, all MaaSAuthPolicies <span class="code-inline">Failed</span>, and <span class="fail">403</span> <span class="code-inline">selected guardrails are unavailable</span> on every model. Create the NeMo CR and the AIGuardrail in the tenant namespace.</li>
+      <li><strong>An Output phase does the same.</strong> When the policy was moved, its <span class="code-inline">pii</span> check still had <span class="code-inline">phases: [Input, Output]</span>. The policy became <span class="code-inline">Accepted=False OutputChecksUnsupported</span>, and every model was refused again with the same 403. Use <span class="code-inline">[Input]</span> while API translation is on.</li>
+      <li><strong>Changes take up to about a minute.</strong> Authorino caches <span class="code-inline">subscription-info</span> for 60 s (maas-controller <span class="code-inline">--metadata-cache-ttl=60</span>). A policy change also restarts <span class="code-inline">payload-processing</span>. Wait about 65 s before you retest.</li>
+      <li><strong>Checks are per (subscription, model).</strong> A key gets only the checks of its own subscription. A key on another subscription that serves the same model is not checked by that subscription's entry.</li>
+      <li><strong>Checks are chained, and masking causes false positives.</strong> PII runs first, and the next check receives its masked text. Presidio masks phrases such as "opening hours" or "tomorrow 5pm" as <span class="code-inline">&lt;DATE_TIME&gt;</span>, and the injection classifier flags <span class="code-inline">&lt;DATE_TIME&gt;</span>, so the request gets <span class="fail">403</span>. Sent directly to NeMo, the original text passed and the masked text was blocked. <span class="code-inline">&lt;LOCATION&gt;</span> and <span class="code-inline">&lt;PERSON&gt;</span> passed. Possible fix (not yet applied): put both checks in one policy, ordered <span class="code-inline">[prompt-injection, pii]</span>, and attach it at one level. A custom PII config without <span class="code-inline">DATE_TIME</span> is another option.</li>
+      <li><strong>One blocked turn poisons the chat.</strong> Chat apps resend the whole history, and Praxis checks every user message on every request. After one blocked turn, every later turn gets 403 until the user starts a new chat or deletes the message. To users, this looks like the guardrail "stays on".</li>
+      <li><strong>Content-parts arrays are refused.</strong> <span class="code-inline">content: [{type: text, …}]</span> gets <span class="fail">403</span> <span class="code-inline">mask sensitive data on input</span>. Clients must send string content.</li>
+      <li><strong>A platform baseline affects every client.</strong> Attaching to the AITenant guards every (subscription, model). <span class="code-inline">/v1/responses</span> then returns <span class="fail">500</span>, which breaks Codex. <span class="code-inline">/v1/messages</span> works but is masked and capped at 32 user messages, which breaks long Claude Code sessions. <span class="code-inline">/v1/completions</span> and <span class="code-inline">/v1/embeddings</span> are not supported (derived). The preset PII config is also aggressive: it masks titles and locations. Prefer subscription-level attachment for chat-only clients, and write a custom config for production.</li>
+    </ol>
+    <p style="margin-top:12px">Runbook, manifests and full log: <span class="code-inline">guardrails-rsaijp3/README.md (companion runbook, not published)</span>.</p>
+  </div>
+</div>
 
   <div class="explanation-full">
     <h3>Where a Usage Record Is Actually Built — Four Filters, No Plugin</h3>
